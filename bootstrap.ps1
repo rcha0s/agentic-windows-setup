@@ -38,11 +38,11 @@
   apt/nvm path (setup/install-wsl.sh).
 
 .EXAMPLE
-  pwsh -File bootstrap.ps1 -DryRun
+  powershell -File bootstrap.ps1 -DryRun
 .EXAMPLE
-  pwsh -File bootstrap.ps1
+  powershell -File bootstrap.ps1
 .EXAMPLE
-  pwsh -File bootstrap.ps1 -Nix -SkipAgentic
+  powershell -File bootstrap.ps1 -Nix -SkipAgentic
 #>
 [CmdletBinding()]
 param(
@@ -251,7 +251,7 @@ if ($DryRun) { Write-Log 'DRY RUN - no changes will be made.' }
 
 if (-not (Test-Admin) -and -not $SkipHost -and -not $DryRun) {
   Write-Warn 'Not running as Administrator. Enabling WSL features and registering the distro need elevation.'
-  Write-Warn 'Re-run from an elevated PowerShell:  Start-Process pwsh -Verb RunAs -ArgumentList "-File `"$($MyInvocation.MyCommand.Path)`""'
+  Write-Warn 'Re-run from an elevated PowerShell:  Start-Process powershell -Verb RunAs -ArgumentList "-File `"$($MyInvocation.MyCommand.Path)`""'
 }
 
 if (-not $SkipHost) {
@@ -259,7 +259,7 @@ if (-not $SkipHost) {
   Enable-WslFeatures
   if ($script:RebootRequired) {
     Write-Warn 'A reboot is required to finish enabling WSL features.'
-    Write-Warn 'Reboot Windows, then re-run:  pwsh -File bootstrap.ps1'
+    Write-Warn 'Reboot Windows, then re-run:  powershell -File bootstrap.ps1'
     exit 0
   }
   Invoke-HostDsc
@@ -273,12 +273,12 @@ if (-not $SkipWsl) {
   Write-Log '=== Workspace layer (WSL) ==='
   Install-Distro
   if ($script:RebootRequired) {
-    Write-Warn 'Distro registration needs a reboot. Reboot, then re-run:  pwsh -File bootstrap.ps1'
+    Write-Warn 'Distro registration needs a reboot. Reboot, then re-run:  powershell -File bootstrap.ps1'
     exit 0
   }
   if (-not $DryRun -and -not (Wait-DistroReady)) {
     Write-Warn "$DistroName is registered but not responding yet (first-run user setup may still be pending)."
-    Write-Warn "Open WezTerm (or run 'wsl -d $DistroName') once to create your Linux user, then re-run:  pwsh -File bootstrap.ps1 -SkipHost"
+    Write-Warn "Open WezTerm (or run 'wsl -d $DistroName') once to create your Linux user, then re-run:  powershell -File bootstrap.ps1 -SkipHost"
     exit 0
   }
   Invoke-WslInstaller
