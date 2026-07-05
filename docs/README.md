@@ -80,17 +80,25 @@ Everything is driven from the host entry point, `bootstrap.ps1`:
 
 ```powershell
 # 1. Preview — no changes made:
-pwsh -File bootstrap.ps1 -DryRun
+powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1 -DryRun
 
 # 2. Real run (from an ELEVATED PowerShell — features + wsl --install need admin):
-pwsh -File bootstrap.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1
 ```
 
-> `pwsh` is PowerShell 7. If you only have Windows PowerShell 5.1 (the built-in
-> `powershell.exe`), the script runs there too — just substitute `powershell` for
-> `pwsh` in every command below. To *elevate*, right-click the terminal and
-> "Run as administrator," or:
-> `Start-Process powershell -Verb RunAs -ArgumentList '-File bootstrap.ps1'`.
+> **Why `-ExecutionPolicy Bypass`?** A stock Windows machine ships with the
+> script execution policy set to `Restricted`, which blocks `.ps1` files from
+> running at all — so without this flag the command above fails immediately with
+> *"running scripts is disabled on this system."* `Bypass` applies only to this
+> one invocation. The script then raises your *CurrentUser* policy to
+> `RemoteSigned` so the PowerShell profile it installs (and future runs) work
+> without the flag.
+>
+> **`powershell` vs `pwsh`:** these commands use `powershell.exe` (Windows
+> PowerShell 5.1), which is present on every Windows box. If you have PowerShell 7
+> you can use `pwsh` instead, but don't assume it's installed. To *elevate*,
+> right-click the terminal and "Run as administrator," or:
+> `Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','bootstrap.ps1'`.
 
 `bootstrap.ps1`:
 
@@ -106,8 +114,8 @@ pwsh -File bootstrap.ps1
 ### Choosing the WSL path
 
 ```powershell
-pwsh -File bootstrap.ps1            # quick path: apt + nvm + npm  (install-wsl.sh)
-pwsh -File bootstrap.ps1 -Nix       # declarative: Nix + Home Manager (wsl.sh)
+powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1        # quick: apt + nvm + npm  (install-wsl.sh)
+powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1 -Nix   # declarative: Nix + Home Manager (wsl.sh)
 ```
 
 ### Useful flags

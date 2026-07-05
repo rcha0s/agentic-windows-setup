@@ -25,6 +25,7 @@
 #   SKIP_TOOLS=1    skip the release-based tools (starship/lazygit/bun/rustup/win32yank)
 #   SKIP_AGENTIC=1  skip the agentic stack install
 #   SKIP_ZSHRC=1    don't touch ~/.zshrc
+#   SKIP_SHELL=1    don't change the login shell to zsh
 #
 # Usage (from the Windows host, via bootstrap.ps1) or manually inside WSL:
 #   cd /mnt/c/Users/<you>/Desktop/agentic-windows-setup
@@ -208,6 +209,30 @@ wire_zshrc() {
   fi
 }
 
+# --- 4b. Set zsh as the login shell ----------------------------------------
+
+set_login_shell() {
+  [ "${SKIP_SHELL:-0}" = "1" ] && { log "skipping login-shell change (SKIP_SHELL=1)"; return; }
+  local zsh_path current
+  zsh_path="$(command -v zsh || true)"
+  [ -n "$zsh_path" ] || { warn "zsh not found; skipping login-shell change"; return; }
+  current="$(getent passwd "$USER" | cut -d: -f7)"
+  if [ "$current" = "$zsh_path" ]; then
+    log "login shell already zsh: $zsh_path"
+    return
+  fi
+  # WSL users are frequently created without a UNIX password, so `chsh` (which
+  # authenticates the *current* user via PAM) fails. Set the shell as root with
+  # usermod instead — no password prompt, and no /etc/shells requirement.
+  if ! grep -qxF "$zsh_path" /etc/shells 2>/dev/null; then
+    run sudo sh -c "echo '$zsh_path' >> /etc/shells" \
+      || warn "could not add $zsh_path to /etc/shells (non-fatal)"
+  fi
+  log "setting login shell to zsh: $zsh_path"
+  run sudo usermod -s "$zsh_path" "$USER" \
+    || warn "could not set login shell; run manually: sudo usermod -s $zsh_path $USER"
+}
+
 # --- 5. Agentic stack -------------------------------------------------------
 
 run_agentic() {
@@ -228,13 +253,16 @@ install_apt
 install_tools
 link_configs
 wire_zshrc
+set_login_shell
 run_agentic
 
 log "install-wsl complete."
 log ""
 log "next steps:"
-log "  1. Set zsh as your login shell (once):  chsh -s \$(command -v zsh)"
-log "  2. Restart the shell (or 'exec zsh') to pick up ~/.zshrc.local + tmux."
-log "  3. In tmux, press prefix (C-a) + I to install the tmux plugins on first run."
-log "  4. gh auth login (needed by gh-axi, no-mistakes, firstmate)."
+log "  1. Restart WSL so the new login shell takes effect:"
+log "       from Windows PowerShell:  wsl --shutdown   (then reopen WezTerm)"
+log "       or in this shell:         exec zsh"
+log "  2. In tmux, press prefix (C-a) + I to install the tmux plugins on first run."
+log "  3. gh auth login (needed by gh-axi, no-mistakes, firstmate)."
+log "  (If the login shell did not change, run: sudo usermod -s \$(command -v zsh) \$USER)"
 log "  5. In each repo where you want pre-push validation: no-mistakes init"

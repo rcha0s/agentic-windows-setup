@@ -33,16 +33,25 @@ echo $TMUX          # non-empty → you're inside tmux
 tmux ls             # shows: main
 ```
 
-## 3. Set zsh as your login shell (once)
+## 3. Login shell (set automatically)
 
-The apt path installs zsh but doesn't change your default shell:
+`install-wsl.sh` sets zsh as your login shell for you (via `sudo usermod`).
+Restart WSL so it takes effect:
 
-```bash
-chsh -s "$(command -v zsh)"
+```powershell
+wsl --shutdown        # from Windows PowerShell, then reopen WezTerm
 ```
 
-Log out/in (or `wsl --shutdown` from Windows and reopen WezTerm) so the new login
-shell takes effect. (The Nix path sets zsh via Home Manager already.)
+If it didn't change (e.g. you passed `SKIP_SHELL=1`), set it manually. Prefer
+`usermod` over `chsh`: `chsh` authenticates *your* account through PAM and fails
+on the password-less UNIX users WSL commonly creates, whereas `usermod` runs as
+root and just writes the shell field:
+
+```bash
+sudo usermod -s "$(command -v zsh)" "$USER"
+```
+
+(The Nix path sets zsh via Home Manager already.)
 
 ## 4. Install the tmux plugins (once)
 
@@ -149,5 +158,7 @@ rebuild        # zsh alias for the above
 | Missing-glyph boxes in prompt/status | Install the Hack Nerd Font on the host (re-run `bootstrap.ps1`, it's idempotent). |
 | `win32yank.exe: command not found` | Ensure `~/.local/bin` is on PATH (`zshrc.local` adds it); re-run `install-wsl.sh`. |
 | CDP `curl` connection refused | Browser not launched with `--remote-debugging-port=9222`, or mirrored networking not active (`wsl --shutdown` after editing `.wslconfig`). |
-| `wsl --install` says reboot required | Reboot Windows, then re-run `pwsh -File bootstrap.ps1` — it resumes. |
+| `wsl --install` says reboot required | Reboot Windows, then re-run `powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1` — it resumes. |
 | Features won't enable | Run `bootstrap.ps1` from an **elevated** (Administrator) PowerShell. |
+| `running scripts is disabled on this system` (running `bootstrap.ps1` or on shell startup from the installed profile) | Machine policy is `Restricted`. Launch the script with `-ExecutionPolicy Bypass` (see Install order); the script then sets your CurrentUser policy to `RemoteSigned`. To fix an existing shell now: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. |
+| Login shell still `sh`/`bash`, or `chsh` fails with a PAM/password error | Set it as root: `sudo usermod -s "$(command -v zsh)" "$USER"`, then `wsl --shutdown` and reopen. |

@@ -38,11 +38,11 @@
   apt/nvm path (setup/install-wsl.sh).
 
 .EXAMPLE
-  powershell -File bootstrap.ps1 -DryRun
+  powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1 -DryRun
 .EXAMPLE
-  powershell -File bootstrap.ps1
+  powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1
 .EXAMPLE
-  powershell -File bootstrap.ps1 -Nix -SkipAgentic
+  powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1 -Nix -SkipAgentic
 #>
 [CmdletBinding()]
 param(
@@ -203,6 +203,32 @@ function Install-NerdFont {
   }
 }
 
+# --- Execution policy (so the installed PS profile can load) ----------------
+function Set-ProfileExecutionPolicy {
+  # bootstrap installs a CurrentUser PowerShell profile. On a machine whose
+  # policy is Restricted/Undefined/AllSigned, that profile fails to load on
+  # every shell launch (and this very script can only run via -ExecutionPolicy
+  # Bypass). Raise the CurrentUser policy to RemoteSigned — enough to load local
+  # scripts, still blocks unsigned *downloaded* ones — without touching the
+  # machine-wide policy (which would need admin).
+  $permissive = @('RemoteSigned', 'Unrestricted', 'Bypass')
+  try { $current = [string](Get-ExecutionPolicy -Scope CurrentUser) } catch { $current = 'Undefined' }
+  if ($permissive -contains $current) {
+    Write-Log "  execution policy already permits local scripts (CurrentUser=$current)"
+    return
+  }
+  if ($DryRun) {
+    Write-Host "  would set CurrentUser execution policy to RemoteSigned (currently $current)" -ForegroundColor DarkGray
+    return
+  }
+  Write-Log "  setting CurrentUser execution policy to RemoteSigned (was $current)"
+  try {
+    Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force
+  } catch {
+    Write-Warn "could not set execution policy ($($_.Exception.Message)); run manually: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned"
+  }
+}
+
 # --- Host-side dotfiles ------------------------------------------------------
 function Copy-HostDotfiles {
   $map = @(
@@ -259,7 +285,7 @@ if ($DryRun) { Write-Log 'DRY RUN - no changes will be made.' }
 
 if (-not (Test-Admin) -and -not $SkipHost -and -not $DryRun) {
   Write-Warn 'Not running as Administrator. Enabling WSL features and registering the distro need elevation.'
-  Write-Warn 'Re-run from an elevated PowerShell:  Start-Process powershell -Verb RunAs -ArgumentList "-File `"$($MyInvocation.MyCommand.Path)`""'
+  Write-Warn 'Re-run from an elevated PowerShell:  Start-Process powershell -Verb RunAs -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-File","`"$($MyInvocation.MyCommand.Path)`""'
 }
 
 if (-not $SkipHost) {
@@ -267,11 +293,12 @@ if (-not $SkipHost) {
   Enable-WslFeatures
   if ($script:RebootRequired) {
     Write-Warn 'A reboot is required to finish enabling WSL features.'
-    Write-Warn 'Reboot Windows, then re-run:  powershell -File bootstrap.ps1'
+    Write-Warn 'Reboot Windows, then re-run:  powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1'
     exit 0
   }
   Invoke-HostDsc
   Install-NerdFont
+  Set-ProfileExecutionPolicy
   Copy-HostDotfiles
 } else {
   Write-Log 'Skipping host layer (-SkipHost).'
@@ -281,12 +308,12 @@ if (-not $SkipWsl) {
   Write-Log '=== Workspace layer (WSL) ==='
   Install-Distro
   if ($script:RebootRequired) {
-    Write-Warn 'Distro registration needs a reboot. Reboot, then re-run:  powershell -File bootstrap.ps1'
+    Write-Warn 'Distro registration needs a reboot. Reboot, then re-run:  powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1'
     exit 0
   }
   if (-not $DryRun -and -not (Wait-DistroReady)) {
     Write-Warn "$DistroName is registered but not responding yet (first-run user setup may still be pending)."
-    Write-Warn "Open WezTerm (or run 'wsl -d $DistroName') once to create your Linux user, then re-run:  powershell -File bootstrap.ps1 -SkipHost"
+    Write-Warn "Open WezTerm (or run 'wsl -d $DistroName') once to create your Linux user, then re-run:  powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1 -SkipHost"
     exit 0
   }
   Invoke-WslInstaller
