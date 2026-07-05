@@ -1,0 +1,21 @@
+# Personal, per-machine zsh config bootstrapped from zshrc.local.example.
+# Never commit the real one — it holds machine-specific paths, tokens, CA certs.
+files/zshrc.local
+
+# Local Claude Code overrides (permissions, etc.)
+.claude/settings.local.json
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+
+# Nix
+result
+result-*
+
+# Downloaded tool archives / temp
+*.zip
+*.tar.gz

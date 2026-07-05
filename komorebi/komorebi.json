@@ -1,0 +1,32 @@
+{
+  "$schema": "https://raw.githubusercontent.com/LGUG2Z/komorebi/master/schema.json",
+  "app_specific_configuration_path": "$Env:USERPROFILE/applications.json",
+  "window_hiding_behaviour": "Cloak",
+  "cross_monitor_move_behaviour": "Insert",
+  "default_workspace_padding": 8,
+  "default_container_padding": 8,
+  "border": true,
+  "border_width": 6,
+  "border_offset": -1,
+  "border_colours": {
+    "single": "#a6a6f0",
+    "stack": "#e1acff",
+    "monocle": "#f5c2e7",
+    "unfocused": "#191724"
+  },
+  "animation": {
+    "enable": true,
+    "duration": 150,
+    "style": "EaseInOutCubic"
+  },
+  "monitors": [
+    {
+      "workspaces": [
+        { "name": "I", "layout": "BSP" },
+        { "name": "II", "layout": "BSP" },
+        { "name": "III", "layout": "Columns" },
+        { "name": "IV", "layout": "Rows" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,294 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+  Windows host entry point for the agent-windows-setup — the parallel to
+  setup/mac.sh on macOS.
+
+.DESCRIPTION
+  Provisions the thin Windows *host* layer and hands off to the WSL2 Ubuntu
+  *workspace* layer, mirroring the two-layer model of the upstream mac setup:
+
+    Host layer  (this script + dsc/configuration.dsc.yaml):
+      - Enable WSL2 Windows features (idempotent; reboot-aware)
+      - Register the Ubuntu distro (wsl --install -d Ubuntu)
+      - winget configure: WezTerm, Git, browser, komorebi/whkd
+      - Install the Hack Nerd Font (not in the winget catalog)
+      - Copy host-side dotfiles (WezTerm, PowerShell profile, komorebi)
+
+    Workspace layer (setup/install-wsl.sh  or  setup/wsl.sh, run inside WSL):
+      - the full CLI toolbelt, nvm+Node, dotfiles, and the agentic stack
+
+  Every host step is idempotent: re-running makes no changes on an already
+  provisioned machine.
+
+.PARAMETER DryRun
+  Print planned actions without changing anything. Parallels DRY_RUN=1.
+
+.PARAMETER SkipHost
+  Skip the Windows host provisioning (features, winget, fonts, dotfiles).
+
+.PARAMETER SkipWsl
+  Skip registering the Ubuntu distro and running the in-WSL installer.
+
+.PARAMETER SkipAgentic
+  Passed through to the in-WSL installer to skip the agentic stack.
+
+.PARAMETER Nix
+  Use the declarative Nix path (setup/wsl.sh) inside WSL instead of the quick
+  apt/nvm path (setup/install-wsl.sh).
+
+.EXAMPLE
+  pwsh -File bootstrap.ps1 -DryRun
+.EXAMPLE
+  pwsh -File bootstrap.ps1
+.EXAMPLE
+  pwsh -File bootstrap.ps1 -Nix -SkipAgentic
+#>
+[CmdletBinding()]
+param(
+  [switch]$DryRun,
+  [switch]$SkipHost,
+  [switch]$SkipWsl,
+  [switch]$SkipAgentic,
+  [switch]$Nix
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+# --- Named constants --------------------------------------------------------
+$RepoRoot          = $PSScriptRoot
+$DistroName        = 'Ubuntu'
+$WslDefaultVersion = 2
+$DscRelativePath   = 'dsc/configuration.dsc.yaml'
+$NerdFontName      = 'Hack'
+$NerdFontUrl       = 'https://github.com/ryanoasis/nerd-fonts/releases/latest/download/Hack.zip'
+$WslFeatures       = @(
+  'Microsoft-Windows-Subsystem-Linux',
+  'VirtualMachinePlatform'
+)
+$QuickInstaller    = 'setup/install-wsl.sh'
+$NixInstaller      = 'setup/wsl.sh'
+# Per-user font dir (NOT C:\Windows\Fonts, which needs admin). Windows 10 1809+
+# recognizes fonts installed here + registered under HKCU.
+$UserFontsDir      = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts'
+$UserFontsRegKey   = 'HKCU:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts'
+$UserProfile       = $env:USERPROFILE
+
+$script:RebootRequired = $false
+
+# --- Logging + dry-run wrapper ---------------------------------------------
+function Write-Log  { param([string]$Msg) Write-Host "[bootstrap] $Msg" -ForegroundColor Cyan }
+function Write-Warn { param([string]$Msg) Write-Warning "[bootstrap] $Msg" }
+
+function Invoke-Step {
+  param([string]$Describe, [scriptblock]$Action)
+  if ($DryRun) { Write-Host "  would run: $Describe" -ForegroundColor DarkGray; return }
+  Write-Log $Describe
+  & $Action
+}
+
+# --- Preflight --------------------------------------------------------------
+function Test-Admin {
+  $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+  $principal = New-Object Security.Principal.WindowsPrincipal($id)
+  return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+# --- WSL features (idempotent, reboot-aware) --------------------------------
+function Enable-WslFeatures {
+  foreach ($feature in $WslFeatures) {
+    try {
+      $state = (Get-WindowsOptionalFeature -Online -FeatureName $feature).State
+    } catch {
+      Write-Warn "could not query feature $feature ($($_.Exception.Message)); skipping"
+      continue
+    }
+    if ($state -eq 'Enabled') { Write-Log "  feature already enabled: $feature"; continue }
+
+    if ($DryRun) { Write-Host "  would enable feature: $feature" -ForegroundColor DarkGray; continue }
+    Write-Log "  enabling feature: $feature"
+    try {
+      $result = Enable-WindowsOptionalFeature -Online -FeatureName $feature -All -NoRestart
+      if ($result.RestartNeeded) { $script:RebootRequired = $true }
+    } catch {
+      throw "Failed to enable $feature. Run this script from an elevated (Administrator) PowerShell. Underlying error: $($_.Exception.Message)"
+    }
+  }
+}
+
+# --- Distro registration ----------------------------------------------------
+function Test-DistroInstalled {
+  try {
+    # wsl -l -q emits UTF-16; strip embedded NULs AND a possible leading BOM
+    # (U+FEFF, which \s does not match), then compare trimmed lines exactly.
+    $raw = ((& wsl.exe -l -q) -join "`n") -replace "`0", '' -replace [char]0xFEFF, ''
+    $names = $raw -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+    return $names -contains $DistroName
+  } catch { return $false }
+}
+
+function Wait-DistroReady {
+  # A freshly registered distro may still be finishing first-run user setup;
+  # `wsl -d <distro> -- true` succeeds only once it's actually usable.
+  $maxAttempts = 10
+  for ($i = 1; $i -le $maxAttempts; $i++) {
+    try {
+      & wsl.exe -d $DistroName -- true 2>$null
+      if ($LASTEXITCODE -eq 0) { return $true }
+    } catch { }
+    Write-Log "  waiting for $DistroName first-run to finish ($i/$maxAttempts)"
+    Start-Sleep -Seconds 3
+  }
+  return $false
+}
+
+function Install-Distro {
+  if (Test-DistroInstalled) { Write-Log "  distro already registered: $DistroName"; return }
+  Invoke-Step "wsl --set-default-version $WslDefaultVersion" {
+    & wsl.exe --set-default-version $WslDefaultVersion | Out-Null
+  }
+  Invoke-Step "wsl --install -d $DistroName" {
+    & wsl.exe --install -d $DistroName
+    if ($LASTEXITCODE -ne 0) {
+      throw "wsl --install -d $DistroName exited with code $LASTEXITCODE"
+    }
+  }
+}
+
+# --- Host apps via winget DSC ----------------------------------------------
+function Invoke-HostDsc {
+  $dscPath = Join-Path $RepoRoot $DscRelativePath
+  if (-not (Test-Path $dscPath)) { throw "DSC file not found: $dscPath" }
+  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+    Write-Warn 'winget not found on PATH; install App Installer from the Microsoft Store, then re-run. Skipping host apps.'
+    return
+  }
+  Invoke-Step "winget configure -f $DscRelativePath" {
+    & winget configure -f $dscPath --accept-configuration-agreements --disable-interactivity
+    if ($LASTEXITCODE -ne 0) { Write-Warn "winget configure exited with code $LASTEXITCODE (some resources may be unsatisfied)" }
+  }
+}
+
+# --- Hack Nerd Font (not in winget) ----------------------------------------
+function Install-NerdFont {
+  # Per-user install: copy TTFs into %LOCALAPPDATA%\Microsoft\Windows\Fonts and
+  # register them under HKCU so no elevation is needed (the CSIDL_FONTS /
+  # Shell.Application 0x14 path is C:\Windows\Fonts and requires admin).
+  $probe = Join-Path $UserFontsDir 'HackNerdFont-Regular.ttf'
+  if (Test-Path $probe) { Write-Log "  Nerd Font already installed: $NerdFontName"; return }
+  if ($DryRun) { Write-Host "  would install $NerdFontName Nerd Font (per-user) from $NerdFontUrl" -ForegroundColor DarkGray; return }
+
+  $tmpZip = Join-Path $env:TEMP "$NerdFontName-nerd.zip"
+  $tmpDir = Join-Path $env:TEMP "$NerdFontName-nerd"
+  try {
+    Write-Log "  downloading $NerdFontName Nerd Font"
+    Invoke-WebRequest -Uri $NerdFontUrl -OutFile $tmpZip -UseBasicParsing
+    if (Test-Path $tmpDir) { Remove-Item $tmpDir -Recurse -Force }
+    Expand-Archive -Path $tmpZip -DestinationPath $tmpDir -Force
+    if (-not (Test-Path $UserFontsDir)) { New-Item -ItemType Directory -Path $UserFontsDir -Force | Out-Null }
+    if (-not (Test-Path $UserFontsRegKey)) { New-Item -Path $UserFontsRegKey -Force | Out-Null }
+    foreach ($ttf in Get-ChildItem -Path $tmpDir -Filter '*.ttf' -Recurse) {
+      $dest = Join-Path $UserFontsDir $ttf.Name
+      Copy-Item -Path $ttf.FullName -Destination $dest -Force
+      New-ItemProperty -Path $UserFontsRegKey -Name "$($ttf.BaseName) (TrueType)" `
+        -Value $dest -PropertyType String -Force | Out-Null
+    }
+    Write-Log "  installed $NerdFontName Nerd Font (per-user)"
+  } catch {
+    Write-Warn "Nerd Font install failed ($($_.Exception.Message)); install $NerdFontName manually from nerdfonts.com"
+  } finally {
+    Remove-Item $tmpZip -Force -ErrorAction SilentlyContinue
+    Remove-Item $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+  }
+}
+
+# --- Host-side dotfiles ------------------------------------------------------
+function Copy-HostDotfiles {
+  $map = @(
+    @{ Src = 'files/.config/wezterm/wezterm.lua'; Dst = Join-Path $UserProfile '.config/wezterm/wezterm.lua' },
+    @{ Src = 'files/powershell/profile.ps1';      Dst = $PROFILE.CurrentUserAllHosts },
+    @{ Src = 'komorebi/komorebi.json';            Dst = Join-Path $UserProfile 'komorebi.json' },
+    @{ Src = 'komorebi/whkdrc';                   Dst = Join-Path $UserProfile '.config/whkdrc' }
+  )
+  foreach ($item in $map) {
+    $src = Join-Path $RepoRoot $item.Src
+    if (-not (Test-Path $src)) { Write-Warn "  source missing, skipping: $($item.Src)"; continue }
+    $dstDir = Split-Path -Parent $item.Dst
+    Invoke-Step "copy $($item.Src) -> $($item.Dst)" {
+      if (-not (Test-Path $dstDir)) { New-Item -ItemType Directory -Path $dstDir -Force | Out-Null }
+      Copy-Item -Path $src -Destination $item.Dst -Force
+    }
+  }
+}
+
+# --- Hand off to the in-WSL installer ---------------------------------------
+function Invoke-WslInstaller {
+  $installer = if ($Nix) { $NixInstaller } else { $QuickInstaller }
+  if ($DryRun) {
+    Write-Host "  would run: wsl -d $DistroName -- bash <repo>/$installer (DRY_RUN, SKIP_AGENTIC passed through)" -ForegroundColor DarkGray
+    return
+  }
+  try {
+    $wslRepo = (& wsl.exe -d $DistroName wslpath -a "$RepoRoot") -replace "`0", ''
+    $wslRepo = $wslRepo.Trim()
+  } catch {
+    Write-Warn "could not translate repo path into WSL; run manually: wsl -d $DistroName -- bash <repo>/$installer"
+    return
+  }
+  $dry  = if ($DryRun)      { '1' } else { '0' }
+  $skip = if ($SkipAgentic) { '1' } else { '0' }
+  $cmd  = "DRY_RUN=$dry SKIP_AGENTIC=$skip bash '$wslRepo/$installer'"
+  Invoke-Step "wsl -d $DistroName -- $cmd" {
+    & wsl.exe -d $DistroName -- bash -lc $cmd
+    if ($LASTEXITCODE -ne 0) { Write-Warn "in-WSL installer exited with code $LASTEXITCODE" }
+  }
+}
+
+# --- Orchestration ----------------------------------------------------------
+Write-Log "agent-windows-setup bootstrap (repo: $RepoRoot)"
+if ($DryRun) { Write-Log 'DRY RUN - no changes will be made.' }
+
+if (-not (Test-Admin) -and -not $SkipHost -and -not $DryRun) {
+  Write-Warn 'Not running as Administrator. Enabling WSL features and registering the distro need elevation.'
+  Write-Warn 'Re-run from an elevated PowerShell:  Start-Process pwsh -Verb RunAs -ArgumentList "-File `"$($MyInvocation.MyCommand.Path)`""'
+}
+
+if (-not $SkipHost) {
+  Write-Log '=== Host layer ==='
+  Enable-WslFeatures
+  if ($script:RebootRequired) {
+    Write-Warn 'A reboot is required to finish enabling WSL features.'
+    Write-Warn 'Reboot Windows, then re-run:  pwsh -File bootstrap.ps1'
+    exit 0
+  }
+  Invoke-HostDsc
+  Install-NerdFont
+  Copy-HostDotfiles
+} else {
+  Write-Log 'Skipping host layer (-SkipHost).'
+}
+
+if (-not $SkipWsl) {
+  Write-Log '=== Workspace layer (WSL) ==='
+  Install-Distro
+  if ($script:RebootRequired) {
+    Write-Warn 'Distro registration needs a reboot. Reboot, then re-run:  pwsh -File bootstrap.ps1'
+    exit 0
+  }
+  if (-not $DryRun -and -not (Wait-DistroReady)) {
+    Write-Warn "$DistroName is registered but not responding yet (first-run user setup may still be pending)."
+    Write-Warn "Open WezTerm (or run 'wsl -d $DistroName') once to create your Linux user, then re-run:  pwsh -File bootstrap.ps1 -SkipHost"
+    exit 0
+  }
+  Invoke-WslInstaller
+} else {
+  Write-Log 'Skipping WSL layer (-SkipWsl).'
+}
+
+Write-Log 'bootstrap complete.'
+Write-Log 'Next steps:'
+Write-Log '  1. Open WezTerm - it drops straight into WSL Ubuntu + tmux `main`.'
+Write-Log '  2. In tmux, press C-a + I once to install the tmux plugins.'
+Write-Log '  3. Inside WSL: gh auth login   (needed by gh-axi / no-mistakes / firstmate).'
+Write-Log '  4. For the CDP browser bridge, see docs/CDP-BROWSER.md.'

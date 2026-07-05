@@ -1,0 +1,29 @@
+# Force LF line endings on checkout for everything.
+#
+# The shell scripts (setup/*.sh) and dotfiles run INSIDE WSL/Linux — a CRLF
+# shebang (`#!/bin/bash\r`) or `\r` in commands breaks them. Normalizing the
+# whole repo to LF keeps the scripts runnable in WSL and is harmless for the
+# Windows-native files (PowerShell 5.1+ reads LF fine).
+* text=auto eol=lf
+
+# Explicit belt-and-suspenders for the load-bearing script/config types.
+*.sh   text eol=lf
+*.bash text eol=lf
+*.lua  text eol=lf
+*.nix  text eol=lf
+*.toml text eol=lf
+*.json text eol=lf
+*.yaml text eol=lf
+*.yml  text eol=lf
+*.md   text eol=lf
+.tmux.conf   text eol=lf
+whkdrc       text eol=lf
+zshrc.local.example text eol=lf
+
+# PowerShell is fine either way; keep it LF for repo consistency.
+*.ps1  text eol=lf
+
+# Binary-ish assets should never be normalized (none yet, but future-proof).
+*.png  binary
+*.zip  binary
+*.ttf  binary

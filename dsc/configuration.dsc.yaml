@@ -1,0 +1,89 @@
+# configuration.dsc.yaml — declarative Windows *host* layer.
+#
+# This is the honest parallel to nix-darwin + Homebrew casks on macOS: the
+# system/machine layer owns the GUI terminal, fonts, a CDP-capable browser, the
+# tiling window manager, and Git-for-Windows. The user/dev environment lives one
+# layer down, inside WSL (nix/home.nix or setup/install-wsl.sh).
+#
+# Apply with:
+#   winget configure -f dsc/configuration.dsc.yaml
+# or, via the repo entry point (which also provisions WSL + the distro):
+#   pwsh -File bootstrap.ps1
+#
+# WSL itself: the `Microsoft.WSL` package below installs the store WSL engine,
+# but the Ubuntu *distro* is registered by bootstrap.ps1 (`wsl --install -d
+# Ubuntu`), because distro registration is stateful and may require a reboot —
+# orchestration DSC can't express cleanly.
+#
+# Nerd Fonts are NOT in the winget catalog, so the Hack Nerd Font is installed
+# by bootstrap.ps1 from the ryanoasis/nerd-fonts release (see Install-NerdFont).
+#
+# komorebi + whkd (the amethyst parallel) are OPTIONAL. Comment out those two
+# resources if you don't want a tiling WM on the host.
+
+# yaml-language-server: $schema=https://aka.ms/configuration-dsc-schema/0.2
+
+properties:
+  configurationVersion: 0.2.0
+
+  resources:
+    # --- WSL engine (distro registered separately by bootstrap.ps1) ---------
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: wsl
+      directives:
+        description: Install the Windows Subsystem for Linux engine
+        allowPrerelease: false
+      settings:
+        id: Microsoft.WSL
+        source: winget
+
+    # --- GUI terminal (renders host-side, connects into WSL) ----------------
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: wezterm
+      directives:
+        description: Install WezTerm (frameless single-window terminal)
+        allowPrerelease: false
+      settings:
+        id: wez.wezterm
+        source: winget
+
+    # --- Git for Windows (host-side git; WSL has its own git too) ------------
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: git
+      directives:
+        description: Install Git for Windows
+        allowPrerelease: false
+      settings:
+        id: Git.Git
+        source: winget
+
+    # --- CDP-capable browser (drives chrome-devtools-axi from WSL) ----------
+    # Edge ships with Windows and also speaks CDP; Chrome is installed here so
+    # the CDP bridge (docs/CDP-BROWSER.md) has a predictable target on :9222.
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: chrome
+      directives:
+        description: Install Google Chrome for CDP browser automation
+        allowPrerelease: false
+      settings:
+        id: Google.Chrome
+        source: winget
+
+    # --- Tiling window manager (amethyst parallel) — OPTIONAL ---------------
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: komorebi
+      directives:
+        description: Install komorebi tiling window manager (optional)
+        allowPrerelease: false
+      settings:
+        id: LGUG2Z.komorebi
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: whkd
+      directives:
+        description: Install whkd hotkey daemon for komorebi (optional)
+        allowPrerelease: false
+      settings:
+        id: LGUG2Z.whkd
+        source: winget

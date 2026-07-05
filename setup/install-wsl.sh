@@ -1,0 +1,240 @@
+#!/bin/bash
+#
+# install-wsl.sh: quick (no-Nix) install path for the agent-windows-setup
+# *workspace* layer, run INSIDE WSL2 Ubuntu. Port of the upstream macOS
+# setup/install-noix.sh, swapping `brew` for `apt-get` (+ nvm for Node,
+# rustup, bun) and adding win32yank for the Windows clipboard bridge.
+#
+# What this does:
+#   1. apt-get install: tmux, neovim, zsh, git, curl, wget, jq, fd-find,
+#      ripgrep, tree, fastfetch, build-essential, unzip, zip,
+#      zsh-autosuggestions, zsh-syntax-highlighting. Plus, from upstream
+#      releases: starship, lazygit, bun, rustup, win32yank.
+#   2. Symlinks the seeded configs from the repo into $HOME (nvim, tmux,
+#      starship, zshrc.local). Backs up any existing non-symlink files first.
+#   3. Appends a source line to ~/.zshrc so zshrc.local is loaded.
+#   4. Runs setup/agentic.sh to install the AXI + gnhf + no-mistakes +
+#      treehouse + firstmate stack.
+#
+# The GUI terminal (WezTerm) and fonts live on the Windows *host* and are
+# provisioned by bootstrap.ps1 + dsc/configuration.dsc.yaml — NOT here.
+#
+# Flags (env vars, mirroring install-noix.sh):
+#   DRY_RUN=1       preview commands without running them
+#   SKIP_APT=1      skip apt installs (assumes tools present)
+#   SKIP_TOOLS=1    skip the release-based tools (starship/lazygit/bun/rustup/win32yank)
+#   SKIP_AGENTIC=1  skip the agentic stack install
+#   SKIP_ZSHRC=1    don't touch ~/.zshrc
+#
+# Usage (from the Windows host, via bootstrap.ps1) or manually inside WSL:
+#   cd /mnt/c/Users/<you>/Desktop/agent-windows-setup
+#   bash setup/install-wsl.sh
+
+set -euo pipefail
+
+DOTFILES_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && cd .. && pwd )
+DRY_RUN="${DRY_RUN:-0}"
+LOCAL_BIN="$HOME/.local/bin"
+
+# Pinned release constants (named — no magic URLs inline).
+LAZYGIT_VERSION="0.44.2"
+WIN32YANK_VERSION="v0.1.1"
+NVM_VERSION="v0.40.1"
+
+log()  { printf '\033[1;34m[install-wsl]\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m[install-wsl]\033[0m %s\n' "$*" >&2; }
+run()  {
+  if [ "$DRY_RUN" = "1" ]; then
+    printf '\033[2m  would run: %s\033[0m\n' "$*"
+  else
+    "$@"
+  fi
+}
+
+# --- 1. apt packages --------------------------------------------------------
+
+APT_PACKAGES=(
+  tmux neovim zsh git curl wget jq fd-find ripgrep tree fastfetch
+  build-essential unzip zip zsh-autosuggestions zsh-syntax-highlighting
+)
+
+install_apt() {
+  [ "${SKIP_APT:-0}" = "1" ] && { log "skipping apt (SKIP_APT=1)"; return; }
+  log "updating apt package lists"
+  run sudo apt-get update -y
+  log "installing apt packages"
+  for pkg in "${APT_PACKAGES[@]}"; do
+    # dpkg-query's Status is authoritative; `dpkg -s` also returns 0 for a
+    # removed-but-not-purged package (Status: deinstall ok config-files).
+    if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q '^install ok installed'; then
+      log "  already installed: $pkg"
+    else
+      log "  installing: $pkg"
+      run sudo apt-get install -y "$pkg" || warn "  failed to install $pkg; continuing"
+    fi
+  done
+  # Ubuntu ships fd as `fdfind`; expose the conventional `fd` name on PATH.
+  if [ "$DRY_RUN" != "1" ] && command -v fdfind >/dev/null 2>&1 && ! command -v fd >/dev/null 2>&1; then
+    run mkdir -p "$LOCAL_BIN"
+    run ln -sf "$(command -v fdfind)" "$LOCAL_BIN/fd"
+  fi
+}
+
+# --- 2. release-based tools -------------------------------------------------
+
+install_starship() {
+  command -v starship >/dev/null 2>&1 && { log "  starship already installed"; return; }
+  log "  installing starship"
+  run mkdir -p "$LOCAL_BIN"
+  run sh -c "curl -fsSL https://starship.rs/install.sh | sh -s -- --yes --bin-dir '$LOCAL_BIN'" \
+    || warn "  starship install failed; continuing"
+}
+
+install_lazygit() {
+  command -v lazygit >/dev/null 2>&1 && { log "  lazygit already installed"; return; }
+  log "  installing lazygit $LAZYGIT_VERSION"
+  local url="https://github.com/jesseduffield/lazygit/releases/download/v${LAZYGIT_VERSION}/lazygit_${LAZYGIT_VERSION}_Linux_x86_64.tar.gz"
+  run mkdir -p "$LOCAL_BIN"
+  run sh -c "curl -fsSL '$url' | tar -xz -C '$LOCAL_BIN' lazygit" \
+    || warn "  lazygit install failed; continuing"
+}
+
+install_win32yank() {
+  # Bridges Neovim's clipboard=unnamedplus to the Windows clipboard so yank/paste
+  # crosses the WSL boundary. This is the Windows parallel to macOS pbcopy.
+  command -v win32yank.exe >/dev/null 2>&1 && { log "  win32yank already installed"; return; }
+  log "  installing win32yank $WIN32YANK_VERSION"
+  local url="https://github.com/equalsraf/win32yank/releases/download/${WIN32YANK_VERSION}/win32yank-x64.zip"
+  local tmp; tmp="$(mktemp -d)"
+  run mkdir -p "$LOCAL_BIN"
+  if [ "$DRY_RUN" != "1" ]; then
+    if curl -fsSL "$url" -o "$tmp/win32yank.zip" && unzip -o -q "$tmp/win32yank.zip" -d "$tmp"; then
+      install -m 0755 "$tmp/win32yank.exe" "$LOCAL_BIN/win32yank.exe"
+    else
+      warn "  win32yank install failed; clipboard bridge will be unavailable"
+    fi
+    rm -rf "$tmp"
+  fi
+}
+
+install_nvm_node() {
+  export NVM_DIR="$HOME/.nvm"
+  # Check for nvm.sh, not just the dir: a partial prior install leaves ~/.nvm
+  # present but empty, and a bare -d check would skip forever (never self-heal).
+  if [ -s "$NVM_DIR/nvm.sh" ]; then log "  nvm already installed"; return; fi
+  log "  installing nvm $NVM_VERSION + Node LTS"
+  run sh -c "curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/${NVM_VERSION}/install.sh | PROFILE=/dev/null bash" \
+    || { warn "  nvm install failed; skipping Node (the agentic stack needs Node — install manually)"; return; }
+  if [ "$DRY_RUN" != "1" ] && [ -s "$NVM_DIR/nvm.sh" ]; then
+    # shellcheck disable=SC1091
+    . "$NVM_DIR/nvm.sh" && nvm install --lts || warn "  nvm install --lts failed; continuing"
+  fi
+}
+
+install_rustup() {
+  command -v rustup >/dev/null 2>&1 && { log "  rustup already installed"; return; }
+  log "  installing rustup"
+  run sh -c "curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path" \
+    || warn "  rustup install failed; continuing"
+}
+
+install_bun() {
+  if command -v bun >/dev/null 2>&1 || [ -x "$HOME/.bun/bin/bun" ]; then
+    log "  bun already installed"; return
+  fi
+  log "  installing bun"
+  run sh -c "curl -fsSL https://bun.sh/install | bash" || warn "  bun install failed; continuing"
+}
+
+install_tools() {
+  [ "${SKIP_TOOLS:-0}" = "1" ] && { log "skipping release tools (SKIP_TOOLS=1)"; return; }
+  log "installing release-based tools"
+  install_starship
+  install_lazygit
+  install_win32yank
+  install_nvm_node
+  install_rustup
+  install_bun
+}
+
+# --- 3. Symlink configs (mirrors install-noix.sh backup_and_link) ----------
+
+backup_and_link() {
+  local src="$1" dst="$2" dst_dir
+  dst_dir=$(dirname "$dst")
+  run mkdir -p "$dst_dir"
+  if [ -L "$dst" ]; then
+    if [ "$(readlink "$dst")" = "$src" ]; then log "  symlink already correct: $dst"; return; fi
+    log "  replacing existing symlink: $dst"; run rm "$dst"
+  elif [ -e "$dst" ]; then
+    local bkp="${dst}.pre-kun-$(date +%Y%m%d-%H%M%S)"
+    log "  backing up existing $dst -> $bkp"; run mv "$dst" "$bkp"
+  fi
+  log "  linking $src -> $dst"; run ln -s "$src" "$dst"
+}
+
+link_configs() {
+  log "symlinking seeded configs"
+  backup_and_link "$DOTFILES_DIR/files/.config/nvim"          "$HOME/.config/nvim"
+  backup_and_link "$DOTFILES_DIR/files/.config/starship.toml" "$HOME/.config/starship.toml"
+  backup_and_link "$DOTFILES_DIR/files/.tmux.conf"            "$HOME/.tmux.conf"
+
+  # zshrc.local is a personal file bootstrapped from the public template on
+  # first run. Never overwrite an existing one.
+  if [ ! -f "$DOTFILES_DIR/files/zshrc.local" ]; then
+    log "creating files/zshrc.local from files/zshrc.local.example"
+    run cp "$DOTFILES_DIR/files/zshrc.local.example" "$DOTFILES_DIR/files/zshrc.local"
+  fi
+  backup_and_link "$DOTFILES_DIR/files/zshrc.local" "$HOME/.zshrc.local"
+}
+
+# --- 4. Wire zshrc.local into ~/.zshrc -------------------------------------
+
+wire_zshrc() {
+  [ "${SKIP_ZSHRC:-0}" = "1" ] && { log "skipping ~/.zshrc wiring (SKIP_ZSHRC=1)"; return; }
+  local zshrc="$HOME/.zshrc"
+  local marker="# kun-chen agentic stack: source zshrc.local"
+  [ -f "$zshrc" ] || { log "creating $zshrc"; run touch "$zshrc"; }
+  if grep -qF "$marker" "$zshrc" 2>/dev/null; then
+    log "$zshrc already sources zshrc.local"
+  else
+    log "appending zshrc.local source line to $zshrc"
+    if [ "$DRY_RUN" != "1" ]; then
+      {
+        printf '\n%s\n' "$marker"
+        printf '[ -f "$HOME/.zshrc.local" ] && source "$HOME/.zshrc.local"\n'
+      } >> "$zshrc"
+    fi
+  fi
+}
+
+# --- 5. Agentic stack -------------------------------------------------------
+
+run_agentic() {
+  [ "${SKIP_AGENTIC:-0}" = "1" ] && { log "skipping agentic stack (SKIP_AGENTIC=1)"; return; }
+  log "running setup/agentic.sh"
+  # nvm was just installed; make node visible to agentic.sh right now.
+  export NVM_DIR="$HOME/.nvm"
+  # shellcheck disable=SC1091
+  [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" || true
+  export PATH="$LOCAL_BIN:$HOME/.bun/bin:$HOME/.cargo/bin:$PATH"
+  DRY_RUN="$DRY_RUN" run bash "$DOTFILES_DIR/setup/agentic.sh" \
+    || warn "agentic.sh failed; re-run manually: bash $DOTFILES_DIR/setup/agentic.sh"
+}
+
+# --- main -------------------------------------------------------------------
+
+install_apt
+install_tools
+link_configs
+wire_zshrc
+run_agentic
+
+log "install-wsl complete."
+log ""
+log "next steps:"
+log "  1. Set zsh as your login shell (once):  chsh -s \$(command -v zsh)"
+log "  2. Restart the shell (or 'exec zsh') to pick up ~/.zshrc.local + tmux."
+log "  3. In tmux, press prefix (C-a) + I to install the tmux plugins on first run."
+log "  4. gh auth login (needed by gh-axi, no-mistakes, firstmate)."
+log "  5. In each repo where you want pre-push validation: no-mistakes init"
