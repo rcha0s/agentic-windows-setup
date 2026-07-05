@@ -229,12 +229,20 @@ function Invoke-WslInstaller {
     Write-Host "  would run: wsl -d $DistroName -- bash <repo>/$installer (DRY_RUN, SKIP_AGENTIC passed through)" -ForegroundColor DarkGray
     return
   }
+  # wsl.exe strips backslashes from arguments, which mangles a Windows path
+  # before wslpath sees it. Hand wslpath a forward-slash path (it accepts
+  # either); fall back to a direct /mnt/<drive> mapping if that still fails.
+  $repoFwd = $RepoRoot -replace '\\', '/'
   try {
-    $wslRepo = (& wsl.exe -d $DistroName wslpath -a "$RepoRoot") -replace "`0", ''
-    $wslRepo = $wslRepo.Trim()
-  } catch {
-    Write-Warn "could not translate repo path into WSL; run manually: wsl -d $DistroName -- bash <repo>/$installer"
-    return
+    $wslRepo = ((& wsl.exe -d $DistroName wslpath -a "$repoFwd") -replace "`0", '').Trim()
+  } catch { $wslRepo = '' }
+  if (-not $wslRepo -or $wslRepo -notmatch '^/') {
+    if ($RepoRoot -match '^([A-Za-z]):[\\/](.*)$') {
+      $wslRepo = "/mnt/$($Matches[1].ToLower())/" + ($Matches[2] -replace '\\', '/')
+    } else {
+      Write-Warn "could not translate repo path into WSL; run manually: wsl -d $DistroName -- bash <repo>/$installer"
+      return
+    }
   }
   $dry  = if ($DryRun)      { '1' } else { '0' }
   $skip = if ($SkipAgentic) { '1' } else { '0' }
