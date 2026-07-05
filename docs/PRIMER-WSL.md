@@ -1,7 +1,7 @@
 # WSL2 primer
 
 A concept primer for developers who are comfortable on Unix but new to the Windows
-Subsystem for Linux. This repo (`agent-windows-setup`) is the Windows parallel of a
+Subsystem for Linux. This repo (`agentic-windows-setup`) is the Windows parallel of a
 macOS agentic-engineering setup. The Windows host runs only a thin layer — WezTerm,
 fonts, Chrome, komorebi, Git. The real workspace (tmux + zsh + Neovim + Starship +
 the CLI toolbelt + the agentic stack) lives inside **WSL2 Ubuntu**, because tmux has
@@ -84,7 +84,7 @@ dramatically faster on ext4.
 The exception is **this repo itself**. It lives on the Windows side at:
 
 ```
-/mnt/c/Users/rohan/Desktop/agent-windows-setup
+/mnt/c/Users/rohan/Desktop/agentic-windows-setup
 ```
 
 The installer **symlinks its config files into `$HOME`**. Because these are dotfiles

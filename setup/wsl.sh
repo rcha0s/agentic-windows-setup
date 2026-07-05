@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# wsl.sh: declarative (Nix) install path for the agent-windows-setup *workspace*
+# wsl.sh: declarative (Nix) install path for the agentic-windows-setup *workspace*
 # layer, run INSIDE WSL2 Ubuntu. Port of the upstream macOS setup/mac.sh, but
 # targeting standalone Home Manager (x86_64-linux) instead of nix-darwin —
 # because on Windows the system layer is the host (winget DSC), not Nix.

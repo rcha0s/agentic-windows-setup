@@ -1,4 +1,4 @@
-# agent-windows-setup
+# agentic-windows-setup
 
 A reproducible, terminal-centric, declarative agentic-engineering environment for
 **Windows** machines — the Windows parallel of

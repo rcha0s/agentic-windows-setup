@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Windows host entry point for the agent-windows-setup — the parallel to
+  Windows host entry point for the agentic-windows-setup — the parallel to
   setup/mac.sh on macOS.
 
 .DESCRIPTION
@@ -246,7 +246,7 @@ function Invoke-WslInstaller {
 }
 
 # --- Orchestration ----------------------------------------------------------
-Write-Log "agent-windows-setup bootstrap (repo: $RepoRoot)"
+Write-Log "agentic-windows-setup bootstrap (repo: $RepoRoot)"
 if ($DryRun) { Write-Log 'DRY RUN - no changes will be made.' }
 
 if (-not (Test-Admin) -and -not $SkipHost -and -not $DryRun) {

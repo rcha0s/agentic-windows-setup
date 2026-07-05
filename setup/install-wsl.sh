@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# install-wsl.sh: quick (no-Nix) install path for the agent-windows-setup
+# install-wsl.sh: quick (no-Nix) install path for the agentic-windows-setup
 # *workspace* layer, run INSIDE WSL2 Ubuntu. Port of the upstream macOS
 # setup/install-noix.sh, swapping `brew` for `apt-get` (+ nvm for Node,
 # rustup, bun) and adding win32yank for the Windows clipboard bridge.
@@ -27,7 +27,7 @@
 #   SKIP_ZSHRC=1    don't touch ~/.zshrc
 #
 # Usage (from the Windows host, via bootstrap.ps1) or manually inside WSL:
-#   cd /mnt/c/Users/<you>/Desktop/agent-windows-setup
+#   cd /mnt/c/Users/<you>/Desktop/agentic-windows-setup
 #   bash setup/install-wsl.sh
 
 set -euo pipefail

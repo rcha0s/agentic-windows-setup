@@ -17,7 +17,7 @@
 let
   # The repo lives on the Windows filesystem, visible in WSL under /mnt/c.
   # Adjust if you cloned it elsewhere.
-  dotfilesDir = "/mnt/c/Users/rohan/Desktop/agent-windows-setup";
+  dotfilesDir = "/mnt/c/Users/rohan/Desktop/agentic-windows-setup";
 in
 {
   home.username = "risawe";

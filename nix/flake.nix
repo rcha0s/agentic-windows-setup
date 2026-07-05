@@ -1,5 +1,5 @@
 {
-  description = "agent-windows-setup — standalone Home Manager for WSL2 Ubuntu";
+  description = "agentic-windows-setup — standalone Home Manager for WSL2 Ubuntu";
 
   # Parallel to the upstream macOS flake.nix, but with the nix-darwin/system
   # layer removed: on Windows the system layer is the host (winget DSC), so this

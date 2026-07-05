@@ -136,7 +136,7 @@ If you provisioned with `-Nix` (or want to switch), the workspace is declarative
 
 ```bash
 # apply / re-apply the Home Manager config:
-home-manager switch --flake /mnt/c/Users/rohan/Desktop/agent-windows-setup/nix#risawe
+home-manager switch --flake /mnt/c/Users/rohan/Desktop/agentic-windows-setup/nix#risawe
 # or just:
 rebuild        # zsh alias for the above
 ```
