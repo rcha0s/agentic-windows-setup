@@ -54,7 +54,7 @@ run()  {
 # --- 1. apt packages --------------------------------------------------------
 
 APT_PACKAGES=(
-  tmux neovim zsh git curl wget jq fd-find ripgrep tree fastfetch
+  tmux neovim zsh git curl wget jq fd-find ripgrep tree fastfetch gh
   build-essential unzip zip zsh-autosuggestions zsh-syntax-highlighting
 )
 
