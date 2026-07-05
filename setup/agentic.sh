@@ -64,7 +64,8 @@ install_npm_global() {
     log "already installed globally: $pkg"
   else
     log "installing globally: $pkg"
-    run npm install -g "$pkg"
+    run npm install -g "$pkg" \
+      || warn "npm install -g $pkg failed (not on public npm?) — skipping, continuing"
   fi
 }
 
@@ -85,7 +86,8 @@ install_skill() {
     log "skill already installed: $skill_name"
   else
     log "installing skill: $repo → $skill_name"
-    run npx --yes skills add "$repo" --skill "$skill_name" -g
+    run npx --yes skills add "$repo" --skill "$skill_name" -g \
+      || warn "skills add $repo failed (e.g. PromptScript skills reject -g) — skipping, continuing"
   fi
 }
 
