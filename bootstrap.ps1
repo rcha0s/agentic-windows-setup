@@ -37,12 +37,17 @@
   Use the declarative Nix path (setup/wsl.sh) inside WSL instead of the quick
   apt/nvm path (setup/install-wsl.sh).
 
+.PARAMETER RemoteAccess
+  Enable the Windows OpenSSH server so you can reach this box remotely (over
+  Tailscale) with `ssh -t <host> wsl` and land in your tmux session. Off by
+  default because it opens an inbound SSH listener. See docs/REMOTE-ACCESS.md.
+
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1 -DryRun
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1
 .EXAMPLE
-  powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1 -Nix -SkipAgentic
+  powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1 -RemoteAccess
 #>
 [CmdletBinding()]
 param(
@@ -50,7 +55,8 @@ param(
   [switch]$SkipHost,
   [switch]$SkipWsl,
   [switch]$SkipAgentic,
-  [switch]$Nix
+  [switch]$Nix,
+  [switch]$RemoteAccess
 )
 
 Set-StrictMode -Version Latest
@@ -229,6 +235,50 @@ function Set-ProfileExecutionPolicy {
   }
 }
 
+# --- OpenSSH server (remote entry point into WSL/tmux) ----------------------
+function Enable-OpenSshServer {
+  # Opt-in (-RemoteAccess). Installs + starts the Windows OpenSSH server so you
+  # can reach this box over Tailscale with `ssh -t <host> wsl` and land straight
+  # in your tmux session. Needs elevation (host layer already runs elevated).
+  # Idempotent + dry-run aware. See docs/REMOTE-ACCESS.md.
+  $capability = 'OpenSSH.Server~~~~0.0.1.0'
+  try {
+    $state = (Get-WindowsCapability -Online -Name $capability -ErrorAction Stop).State
+  } catch {
+    Write-Warn "could not query OpenSSH.Server ($($_.Exception.Message)); run bootstrap elevated. Skipping remote access."
+    return
+  }
+  if ($DryRun) {
+    if ($state -ne 'Installed') { Write-Host "  would install OpenSSH.Server capability" -ForegroundColor DarkGray }
+    Write-Host "  would set sshd to Automatic + running and ensure its firewall rule" -ForegroundColor DarkGray
+    return
+  }
+  if ($state -ne 'Installed') {
+    Write-Log "  installing OpenSSH.Server capability"
+    try { Add-WindowsCapability -Online -Name $capability | Out-Null }
+    catch { Write-Warn "OpenSSH.Server install failed ($($_.Exception.Message)); skipping remote access"; return }
+  } else {
+    Write-Log "  OpenSSH.Server already installed"
+  }
+  try {
+    Set-Service -Name sshd -StartupType Automatic
+    if ((Get-Service sshd -ErrorAction Stop).Status -ne 'Running') { Start-Service sshd }
+    Write-Log "  sshd service: Automatic + running"
+  } catch {
+    Write-Warn "could not configure sshd service ($($_.Exception.Message)); start it manually: Start-Service sshd"
+  }
+  try {
+    if (-not (Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue)) {
+      New-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -DisplayName 'OpenSSH Server (sshd)' `
+        -Enabled True -Direction Inbound -Protocol TCP -Action Allow -LocalPort 22 | Out-Null
+      Write-Log "  added firewall rule for sshd (TCP 22)"
+    }
+  } catch {
+    Write-Warn "could not verify sshd firewall rule ($($_.Exception.Message))"
+  }
+  Write-Log "  remote access ready - finish setup in docs/REMOTE-ACCESS.md (tailscale up + ssh key)"
+}
+
 # --- Host-side dotfiles ------------------------------------------------------
 function Copy-HostDotfiles {
   $map = @(
@@ -300,6 +350,12 @@ if (-not $SkipHost) {
   Install-NerdFont
   Set-ProfileExecutionPolicy
   Copy-HostDotfiles
+  if ($RemoteAccess) {
+    Write-Log 'Enabling remote access (OpenSSH server)'
+    Enable-OpenSshServer
+  } else {
+    Write-Log 'Remote access not enabled (pass -RemoteAccess to turn on the SSH entry point).'
+  }
 } else {
   Write-Log 'Skipping host layer (-SkipHost).'
 }

@@ -87,3 +87,17 @@ properties:
       settings:
         id: LGUG2Z.whkd
         source: winget
+
+    # --- Remote access: Tailscale (private mesh to reach this box) -----------
+    # Gives the host a stable, encrypted private IP reachable from your other
+    # devices. Combined with the OpenSSH server that bootstrap.ps1 enables, you
+    # can `ssh -t <this-host> wsl` from anywhere and land in your tmux session.
+    # You still run `tailscale up` once (interactive login) — see docs/REMOTE-ACCESS.md.
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: tailscale
+      directives:
+        description: Install Tailscale for remote access to this machine
+        allowPrerelease: false
+      settings:
+        id: Tailscale.Tailscale
+        source: winget

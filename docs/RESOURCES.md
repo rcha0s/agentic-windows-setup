@@ -95,10 +95,27 @@ See `docs/LEARN-AGENTIC.md` for the day-to-day workflow.
 
 ---
 
-## Remote access (mosh + Tailscale)
+## Remote access (Tailscale + OpenSSH → WSL)
 
-- **mosh**: installed. SSH replacement that survives network drops; docs at <https://mosh.org/>.
-- **Tailscale**: not installed on this Mac. It creates a second encrypted tunnel that a corporate security stack can't inspect (split-tunnel flag), which is worth calling out if your Mac is enterprise-managed. On a personal Mac: `brew install --cask tailscale`.
+Reach this box's tmux session from anywhere. Unlike the Mac (where you just
+`ssh`/`mosh` in and `tmux attach`), here tmux lives **inside WSL2** — its own
+NAT'd network, with no SSH server of its own — so the Windows-native path is:
+
+- **Tailscale** — installed by the DSC (`Tailscale.Tailscale`); gives the host a
+  stable, encrypted private address. Run `tailscale up` once to log in.
+- **Windows OpenSSH server** — enabled by `bootstrap.ps1 -RemoteAccess` (opt-in;
+  it opens an inbound SSH listener). This is the entry point on the host.
+- Connect with `ssh -t <host> wsl` — the SSH session runs `wsl`, which starts
+  your WSL login shell, which auto-attaches tmux `main`.
+
+Full step-by-step (Tailscale login, SSH keys, the admin `authorized_keys`
+gotcha, hardening): **`docs/REMOTE-ACCESS.md`**.
+
+## Voice dictation (OpenSuperWhisper replacement)
+
+OpenSuperWhisper is macOS-only. The Windows equivalent — a local, offline,
+hotkey-to-cursor Whisper dictation app — is covered in **`docs/DICTATION.md`**
+(recommended: OpenWhispr).
 
 ---
 

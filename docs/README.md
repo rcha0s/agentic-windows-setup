@@ -127,9 +127,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1 -Nix   # decla
 | `-SkipWsl` | skip distro registration + in-WSL installer |
 | `-SkipAgentic` | skip the agentic stack (passed into WSL) |
 | `-Nix` | use the Nix path inside WSL |
+| `-RemoteAccess` | enable the Windows OpenSSH server (opt-in) for remote tmux access — see `docs/REMOTE-ACCESS.md` |
 
 Inside WSL, `setup/install-wsl.sh` additionally honors `DRY_RUN`, `SKIP_APT`,
-`SKIP_TOOLS`, `SKIP_ZSHRC`, `SKIP_AGENTIC`.
+`SKIP_TOOLS`, `SKIP_ZSHRC`, `SKIP_AGENTIC`, `SKIP_SHELL`.
 
 ## After install
 
@@ -137,6 +138,11 @@ See **`docs/HANDOFF.md`** for the post-install checklist. In short: open WezTerm
 (it drops into WSL + tmux `main`), press `C-a I` once to install tmux plugins,
 run `gh auth login` in WSL, and for browser automation wire up the CDP bridge
 (**`docs/CDP-BROWSER.md`**).
+
+- **Remote access** to your tmux session (Tailscale + OpenSSH → WSL):
+  **`docs/REMOTE-ACCESS.md`**.
+- **Voice dictation** (the OpenSuperWhisper replacement, local Whisper):
+  **`docs/DICTATION.md`**.
 
 ## Layer ownership (why some macOS pieces are "missing")
 
