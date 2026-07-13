@@ -9,7 +9,7 @@ the code.
 This repo is the **Windows parallel** of
 [`rcha0s/agentic-mac-setup`](https://github.com/rcha0s/agentic-mac-setup) (itself
 a fork of Kun Chen's [`kunchenguid/dotfiles-mac-nix`](https://github.com/kunchenguid/dotfiles-mac-nix)).
-Attribution and the Mac→Windows mapping live in `docs/README.md`.
+Attribution and the Mac→Windows mapping live in the root [`README.md`](README.md).
 
 ## Architecture: two layers, WSL-centric
 
