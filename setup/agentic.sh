@@ -6,8 +6,9 @@
 # Every step is idempotent: presence checks before install.
 #
 # Installs:
-#   - AXI skills:   gh-axi, chrome-devtools-axi, tasks-axi, lavish-axi
+#   - Claude Code skills: gh-axi, chrome-devtools-axi, tasks-axi, lavish, no-mistakes
 #   - Orchestration: gnhf, no-mistakes, treehouse, firstmate (clone only)
+#     (no-mistakes ships BOTH a CLI git-proxy and a /no-mistakes skill)
 #
 # Prereqs (checked below): node >= 20, npm, gh, git, curl.
 #
@@ -86,7 +87,11 @@ install_skill() {
     log "skill already installed: $skill_name"
   else
     log "installing skill: $repo → $skill_name"
-    run npx --yes skills add "$repo" --skill "$skill_name" -g \
+    # --yes + </dev/null: the skills CLI otherwise shows an interactive agent
+    # picker TUI that hangs in a non-tty (Claude Code is already a default target).
+    # PromptScript sub-components reject -g and print "Failed to install 1" but the
+    # universal skill + Claude Code symlink still land — hence the non-fatal warn.
+    run npx --yes skills add "$repo" --skill "$skill_name" -g --yes </dev/null \
       || warn "skills add $repo failed (e.g. PromptScript skills reject -g) — skipping, continuing"
   fi
 }
@@ -96,6 +101,7 @@ install_skill kunchenguid/gh-axi              gh-axi
 install_skill kunchenguid/chrome-devtools-axi chrome-devtools-axi
 install_skill kunchenguid/tasks-axi           tasks-axi
 install_skill kunchenguid/lavish-axi          lavish
+install_skill kunchenguid/no-mistakes         no-mistakes
 
 # --- SessionStart hooks ----------------------------------------------------
 
