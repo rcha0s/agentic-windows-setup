@@ -19,3 +19,6 @@ result-*
 # Downloaded tool archives / temp
 *.zip
 *.tar.gz
+
+# treehouse worktree-pool config (generated per-machine by the `treehouse` CLI)
+treehouse.toml
