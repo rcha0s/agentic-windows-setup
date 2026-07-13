@@ -27,6 +27,13 @@ setopt HIST_IGNORE_DUPS
 setopt SHARE_HISTORY
 
 # ---- Environment ----------------------------------------------------------
+# CDP browser bridge (Windows/WSL only): chrome-devtools-axi runs in WSL but
+# must drive the browser on the Windows HOST. By default it tries to LAUNCH a
+# browser (impossible in headless WSL), so point it at the host's CDP endpoint.
+# Requires mirrored networking (.wslconfig) + a host browser started with
+# --remote-debugging-port=9222. See docs/CDP-BROWSER.md.
+export CHROME_DEVTOOLS_AXI_BROWSER_URL="http://localhost:9222"
+
 # Enterprise/proxy CA cert (if your org uses one — e.g., ZScaler):
 # export NODE_EXTRA_CA_CERTS="$HOME/Downloads/YourOrgRootCA.pem"
 

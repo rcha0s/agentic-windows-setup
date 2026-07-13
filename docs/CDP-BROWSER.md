@@ -133,13 +133,39 @@ Troubleshoot in this order:
 
 ## 4. Using it with chrome-devtools-axi
 
-Once `curl` returns the version JSON, you are done wiring. `chrome-devtools-axi`
-running in WSL connects to `localhost:9222` on its own, and its Claude Code skill can
-then drive the host browser (navigate, click, read the DOM, screenshot).
+Once `curl` returns the version JSON, the transport is wired. But there's one more
+step that's easy to miss: **by default `chrome-devtools-axi` *launches* its own
+browser**, which cannot work inside headless WSL (there is no Linux GUI Chrome). You
+must tell it to **attach to the host browser** instead, by pointing it at the CDP
+endpoint:
 
-The contract is simply: **bridge up on 9222 → the tool connects automatically.**
+```bash
+export CHROME_DEVTOOLS_AXI_BROWSER_URL="http://localhost:9222"
+```
+
+With mirrored networking on (section 1), `localhost:9222` inside WSL is the host's
+debug port, so the tool attaches to the running Chrome/Edge rather than trying to
+spawn one. Put that `export` in your `~/.zshrc.local` so every WSL shell (and the
+Claude Code skill) picks it up automatically — see
+[`files/zshrc.local.example`](../files/zshrc.local.example) for the annotated entry.
+
+> If the browser is **not** running, a tool with `BROWSER_URL` set will fail to
+> connect (rather than launch one) — which is the correct behavior in WSL. Start the
+> host browser (section 2 / `Start-CdpBrowser`) first.
+
+After that, the contract is: **host browser up on 9222 + `BROWSER_URL` set → the tool
+and its skill drive the host browser** (navigate, click, read the DOM, screenshot).
 The command surface belongs to `chrome-devtools-axi`'s own docs — refer there for
 what the tool and skill can actually do.
+
+Other relevant env vars (from `chrome-devtools-axi --help`):
+
+| Var | Purpose |
+|---|---|
+| `CHROME_DEVTOOLS_AXI_BROWSER_URL` | CDP endpoint to attach to, e.g. `http://localhost:9222` (**required in WSL**) |
+| `CHROME_DEVTOOLS_AXI_AUTO_CONNECT` | `1` = attach to a running Chrome 144+ via `chrome://inspect` instead of launching |
+| `CHROME_DEVTOOLS_AXI_PORT` | the tool's own bridge server port (default 9224 — *not* the browser's 9222) |
+| `CHROME_DEVTOOLS_AXI_MCP_PATH` | absolute path to a local `chrome-devtools-mcp` to skip the ~30s `npx` cold-start |
 
 ---
 

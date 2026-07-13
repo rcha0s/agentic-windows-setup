@@ -285,11 +285,19 @@ function Copy-HostDotfiles {
     @{ Src = 'files/.config/wezterm/wezterm.lua'; Dst = Join-Path $UserProfile '.config/wezterm/wezterm.lua' },
     @{ Src = 'files/powershell/profile.ps1';      Dst = $PROFILE.CurrentUserAllHosts },
     @{ Src = 'komorebi/komorebi.json';            Dst = Join-Path $UserProfile 'komorebi.json' },
-    @{ Src = 'komorebi/whkdrc';                   Dst = Join-Path $UserProfile '.config/whkdrc' }
+    @{ Src = 'komorebi/whkdrc';                   Dst = Join-Path $UserProfile '.config/whkdrc' },
+    # .wslconfig enables mirrored networking, required for the CDP browser bridge
+    # (docs/CDP-BROWSER.md). Never clobber an existing one — the user may have
+    # their own WSL2 tuning; installing it needs a `wsl --shutdown` to take effect.
+    @{ Src = 'files/wslconfig'; Dst = Join-Path $UserProfile '.wslconfig'; SkipIfExists = $true }
   )
   foreach ($item in $map) {
     $src = Join-Path $RepoRoot $item.Src
     if (-not (Test-Path $src)) { Write-Warn "  source missing, skipping: $($item.Src)"; continue }
+    if ($item.SkipIfExists -and (Test-Path $item.Dst)) {
+      Write-Log "  exists, not overwriting: $($item.Dst) (ensure it has networkingMode=mirrored)"
+      continue
+    }
     $dstDir = Split-Path -Parent $item.Dst
     Invoke-Step "copy $($item.Src) -> $($item.Dst)" {
       if (-not (Test-Path $dstDir)) { New-Item -ItemType Directory -Path $dstDir -Force | Out-Null }

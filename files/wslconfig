@@ -1,0 +1,14 @@
+# .wslconfig — global WSL2 settings, installed to C:\Users\<you>\.wslconfig
+#
+# Mirrored networking makes WSL share the Windows host's network namespace, so
+# `localhost` is identical on both sides. This repo REQUIRES it for the CDP
+# browser bridge: `chrome-devtools-axi` runs inside WSL but drives a real
+# browser (Chrome/Edge) on the Windows host over CDP at localhost:9222. Without
+# mirrored mode, WSL is NAT'd and its `localhost` cannot reach the host's
+# loopback-bound debug port — the bridge silently fails.
+#
+# Changes here take effect only after:  wsl --shutdown  (then reopen WSL).
+# See docs/CDP-BROWSER.md and docs/PRIMER-WSL.md.
+
+[wsl2]
+networkingMode=mirrored
