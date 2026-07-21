@@ -125,6 +125,10 @@ This is the key feature for the **CDP browser bridge**. Create a file on the
 ```ini
 [wsl2]
 networkingMode=mirrored
+
+# Disable idle shutdown — otherwise the VM (and every WezTerm window running in it)
+# dies about a minute after you stop typing. See docs/CDP-BROWSER.md for the full note.
+vmIdleTimeout=-1
 ```
 
 Then apply it:

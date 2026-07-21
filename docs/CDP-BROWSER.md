@@ -26,6 +26,9 @@ namespace, so `localhost` is the same on both sides. Create or edit
 ```ini
 [wsl2]
 networkingMode=mirrored
+
+# See the note below — without this, the VM (and every WezTerm window) dies on idle.
+vmIdleTimeout=-1
 ```
 
 Then apply it from PowerShell:
@@ -37,6 +40,14 @@ wsl --shutdown
 After WSL restarts, **WSL `localhost:9222` == host `localhost:9222`** with no extra
 firewall rules and no address juggling. This is the mode assumed by the rest of this
 doc. (See `docs/PRIMER-WSL.md` for the broader `.wslconfig` context.)
+
+> **Why `vmIdleTimeout=-1`?** WSL2's default idle timeout shuts the VM down about a
+> minute after the last activity. Since every WezTerm window runs inside this VM and
+> the login shell does `exec tmux`, that shutdown kills `wsl.exe` and closes every
+> open terminal at once — indistinguishable from WezTerm "crashing" after a few
+> commands, except there's no crash dump or event-log entry because it's an *orderly*
+> VM shutdown. `-1` disables idle shutdown. On a RAM-constrained machine, use a large
+> finite value in milliseconds instead (e.g. `3600000` = 1 hour).
 
 ### NAT mode (fallback, older/default WSL2)
 

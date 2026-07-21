@@ -12,3 +12,13 @@
 
 [wsl2]
 networkingMode=mirrored
+
+# Keep the WSL2 VM alive when idle. WSL's default (vmIdleTimeout=60000ms) shuts
+# the VM down about a minute after the last activity. Because WezTerm runs every
+# window inside this VM (default_domain = WSL:Ubuntu) and the login shell does
+# `exec tmux`, that idle shutdown kills wsl.exe and takes every open terminal
+# window with it — it looks exactly like WezTerm "crashing" after a few commands,
+# but it's an orderly VM shutdown, not a crash (no dump, no event-log entry).
+# -1 disables idle shutdown entirely. On a RAM-constrained machine, use a large
+# finite value in ms instead (e.g. 3600000 = 1h) to still reclaim memory overnight.
+vmIdleTimeout=-1
