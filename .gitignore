@@ -2,8 +2,11 @@
 # Never commit the real one — it holds machine-specific paths, tokens, CA certs.
 files/zshrc.local
 
-# Local Claude Code overrides (permissions, etc.)
+# Local Claude Code overrides (permissions, etc.). Both are personal: they name
+# this machine's MCP servers and accumulated one-off command approvals, which
+# nobody cloning this repo should inherit.
 .claude/settings.local.json
+.claude/settings.json
 
 # OS / editor cruft
 .DS_Store
