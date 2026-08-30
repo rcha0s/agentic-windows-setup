@@ -145,6 +145,43 @@ SHIM
   chmod +x "$dst"
 }
 
+install_notify_windows() {
+  # Bridges the claude-hooks turn-lifecycle notifications (upstream uses
+  # macOS `osascript`) to a Windows balloon notification from inside WSL.
+  # Uses System.Windows.Forms.NotifyIcon via PowerShell -- no extra module
+  # (BurntToast etc.) required. Parallel to install_open_browser.
+  local dst="$LOCAL_BIN/notify-windows"
+  [ -x "$dst" ] && { log "  notify-windows already installed"; return; }
+  log "  installing notify-windows (Windows balloon notifications for WSL)"
+  run mkdir -p "$LOCAL_BIN"
+  [ "$DRY_RUN" = "1" ] && return
+  cat > "$dst" <<'SHIM'
+#!/usr/bin/env bash
+# notify-windows <title> <message> — show a Windows balloon notification
+# from inside WSL. Fire-and-forget: backgrounded so hooks never block on it.
+set -u
+PS='/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe'
+title="${1:-Claude Code}"
+message="${2:-}"
+[ -x "$PS" ] || exit 0
+esc_title=${title//\'/\'\'}
+esc_message=${message//\'/\'\'}
+(
+  "$PS" -NoProfile -NonInteractive -WindowStyle Hidden -Command "
+    Add-Type -AssemblyName System.Windows.Forms
+    \$n = New-Object System.Windows.Forms.NotifyIcon
+    \$n.Icon = [System.Drawing.SystemIcons]::Information
+    \$n.Visible = \$true
+    \$n.ShowBalloonTip(4000, '$esc_title', '$esc_message', [System.Windows.Forms.ToolTipIcon]::Info)
+    Start-Sleep -Seconds 4
+    \$n.Dispose()
+  " >/dev/null 2>&1
+) &
+disown 2>/dev/null || true
+SHIM
+  chmod +x "$dst"
+}
+
 install_nvm_node() {
   export NVM_DIR="$HOME/.nvm"
   # Check for nvm.sh, not just the dir: a partial prior install leaves ~/.nvm
@@ -194,6 +231,7 @@ install_tools() {
   install_lazygit
   install_win32yank
   install_open_browser
+  install_notify_windows
   install_nvm_node
   install_rustup
   install_bun
@@ -230,6 +268,18 @@ link_configs() {
     run cp "$DOTFILES_DIR/files/zshrc.local.example" "$DOTFILES_DIR/files/zshrc.local"
   fi
   backup_and_link "$DOTFILES_DIR/files/zshrc.local" "$HOME/.zshrc.local"
+}
+
+link_claude_hooks() {
+  # Generic Claude Code turn-lifecycle + auto-permissions hooks. See
+  # files/claude-hooks/settings.example.json for the hooks{} block to merge
+  # into ~/.claude/settings.json (never auto-merged -- that file may already
+  # have your own env vars/permissions).
+  log "symlinking Claude Code hooks"
+  for h in tmux-mark turn-start turn-done-notify turn-attention session-reflect \
+           auto-permissions-from-plan auto-permissions-from-prompt writing-style; do
+    backup_and_link "$DOTFILES_DIR/files/claude-hooks/$h.sh" "$HOME/.claude/hooks/$h.sh"
+  done
 }
 
 # --- 4. Wire zshrc.local into ~/.zshrc -------------------------------------
@@ -295,6 +345,7 @@ run_agentic() {
 install_apt
 install_tools
 link_configs
+link_claude_hooks
 wire_zshrc
 set_login_shell
 run_agentic
