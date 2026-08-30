@@ -16,8 +16,14 @@
 
 let
   # The repo lives on the Windows filesystem, visible in WSL under /mnt/c.
-  # Adjust if you cloned it elsewhere.
-  dotfilesDir = "/mnt/c/Users/rohan/Desktop/agentic-windows-setup";
+  # Adjust if you cloned it elsewhere. NOTE: if Windows' "Desktop" special
+  # folder is OneDrive-redirected (Settings > Backup > Manage Backup, or
+  # OneDrive's Known Folder Move), this path needs the OneDrive segment too
+  # -- `$env:USERPROFILE\Desktop` silently resolves under
+  # `$env:USERPROFILE\OneDrive\Desktop` in that case. Verify with
+  # `ls /mnt/c/Users/<you>/Desktop` vs `ls /mnt/c/Users/<you>/OneDrive/Desktop`
+  # from WSL if `home-manager switch` errors on a missing source path.
+  dotfilesDir = "/mnt/c/Users/rohan/OneDrive/Desktop/agentic-windows-setup";
 in
 {
   home.username = "risawe";

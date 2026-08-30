@@ -156,6 +156,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1 -DryRun
 powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap.ps1
 ```
 
+> **OneDrive-redirected Desktop?** If OneDrive backs up your Desktop folder
+> (Settings → Backup, or "Known Folder Move"), `$env:USERPROFILE\Desktop`
+> silently resolves under `$env:USERPROFILE\OneDrive\Desktop` instead. Check
+> with `echo $env:USERPROFILE\Desktop` in PowerShell before cloning, and use
+> whatever path that actually resolves to consistently — `nix/home.nix`'s
+> `dotfilesDir` and any WSL symlinks you create by hand need the real path,
+> or you'll end up with dangling symlinks that silently no-op (no error,
+> `~/.zshrc.local` just never sources).
+
 > **Why `-ExecutionPolicy Bypass`?** A stock Windows box sets the script policy to
 > `Restricted`, which blocks `.ps1` files entirely. `Bypass` applies to this one
 > invocation; the script then raises your *CurrentUser* policy to `RemoteSigned` so the
