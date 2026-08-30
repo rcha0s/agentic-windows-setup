@@ -105,8 +105,9 @@ with no firewall holes or address juggling. (Details: [`docs/CDP-BROWSER.md`](do
 | Tool | Role |
 |---|---|
 | **WezTerm** (host) | frameless terminal, default domain `WSL:Ubuntu` |
-| **tmux** (WSL) | persistent sessions — `tmux-resurrect` + `tmux-continuum` |
-| **Neovim** (WSL) | `oil.nvim`, `neogit`, `snacks.nvim`, `win32yank` clipboard bridge |
+| **herdr** (WSL) | suggested default multiplexer — agent-aware panes, always-running, reattach from anywhere ([`docs/HERDR.md`](docs/HERDR.md)) |
+| **tmux** (WSL) | opt-in fallback — `tmux-resurrect` + `tmux-continuum`; set `AUTO_ATTACH_TMUX=1` to restore always-attach |
+| **Neovim** (WSL) | `oil.nvim`, `neogit`, `snacks.nvim`, `gitsigns.nvim`, `which-key.nvim`, `win32yank` clipboard bridge |
 | **zsh** (WSL) | autosuggestions + syntax-highlighting + **Starship** prompt |
 
 **Agentic stack** — Kun's tools, run verbatim inside WSL:
@@ -212,9 +213,11 @@ Full checklist: [`docs/HANDOFF.md`](docs/HANDOFF.md).
 ```
 bootstrap.ps1              Host entry point (reboot-aware, idempotent, -DryRun)
 dsc/configuration.dsc.yaml winget DSC: WezTerm, Git, Chrome, komorebi/whkd, Tailscale
-files/                     Seeded configs (wezterm, nvim, tmux, starship, zshrc, .wslconfig)
+files/                     Seeded configs (wezterm, herdr, nvim, tmux, starship, zshrc, .wslconfig)
+files/claude-hooks/        Generic Claude Code turn-lifecycle + auto-permissions hooks
 setup/install-wsl.sh       In-WSL installer (apt + nvm + npm) — the default path
 setup/agentic.sh           Installs Kun's agentic skills + CLIs, verbatim
+setup/claude-config.sh     Installs the personal claude-config doctrine layer (secrets excluded)
 nix/                       Optional declarative path (flake.nix + home.nix) for -Nix
 docs/                      Deep-dive docs (see below)
 ```
@@ -225,6 +228,8 @@ docs/                      Deep-dive docs (see below)
 |---|---|
 | [`docs/HANDOFF.md`](docs/HANDOFF.md) | post-install checklist |
 | [`docs/PRIMER-WSL.md`](docs/PRIMER-WSL.md) | WSL2 concepts, mirrored networking, the `/mnt/c` mount |
+| [`docs/HERDR.md`](docs/HERDR.md) | herdr (suggested default multiplexer): WSL install, config, keybind, native-Windows beta caveats |
+| [`docs/CLAUDE-CONFIG.md`](docs/CLAUDE-CONFIG.md) | the personal `claude-config` doctrine layer — what's wired in vs. explicitly excluded |
 | [`docs/CDP-BROWSER.md`](docs/CDP-BROWSER.md) | `chrome-devtools-axi` ↔ host browser wiring |
 | [`docs/REMOTE-ACCESS.md`](docs/REMOTE-ACCESS.md) | reach your tmux session from anywhere (Tailscale + OpenSSH) |
 | [`docs/DICTATION.md`](docs/DICTATION.md) | local voice dictation |
@@ -234,6 +239,14 @@ docs/                      Deep-dive docs (see below)
 
 **Why WSL2 instead of native Windows tools?** `tmux` has no native Windows port, and the
 agentic stack is Unix shell + `npm`. WSL2 is real Linux, so the Mac tools run unchanged.
+
+**Why herdr and not just tmux?** herdr is purpose-built for hosting agent
+CLIs — per-pane working/blocked/idle status, an agent-facing socket API,
+sessions that survive a closed lid or dropped network. tmux stays available
+as a fallback (`AUTO_ATTACH_TMUX=1`); nothing about it was removed. This
+repo runs herdr's Linux build inside WSL — the native-Windows build is
+still a labeled beta missing features (no direct terminal attach, no live
+server handoff) the WSL build already has. See [`docs/HERDR.md`](docs/HERDR.md).
 
 **Why drop Nix?** Nix on Windows means a macOS-oriented toolchain plus a second package
 manager fighting the platform. `apt` + `nvm` inside WSL gets you the same tools with far

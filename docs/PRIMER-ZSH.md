@@ -122,7 +122,9 @@ The `claude` function is the most important, it walks up from `$PWD` finding the
 - zsh-autosuggestions + zsh-syntax-highlighting sourced from Ubuntu's `/usr/share` (apt-installed by `setup/install-wsl.sh`)
 - `^f` (Ctrl-F) accepts the current autosuggestion
 - starship prompt init
-- tmux auto-attach on interactive shell start
+- tmux auto-attach on interactive shell start — **opt-in** now
+  (`AUTO_ATTACH_TMUX=1`); herdr is the suggested default multiplexer,
+  see `docs/HERDR.md`
 
 ## The three plugins worth installing
 

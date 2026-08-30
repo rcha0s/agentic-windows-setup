@@ -1,5 +1,10 @@
 # Learn tmux
 
+> **herdr** (`docs/HERDR.md`) is the suggested default multiplexer now — tmux
+> is an opt-in fallback (`AUTO_ATTACH_TMUX=1` restores the always-attach
+> behavior this doc otherwise describes). Everything below still applies
+> whenever you do use tmux, just not automatically on every shell anymore.
+
 tmux is the **load-bearing primitive** of Kun's workflow. Every shell you open lives inside a tmux session. Reason: sessions persist across terminal restarts, so your window layouts survive reboots and you can attach from any device.
 
 ## The mental model (3 layers)

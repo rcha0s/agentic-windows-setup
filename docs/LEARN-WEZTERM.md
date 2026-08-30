@@ -44,6 +44,7 @@ watches the file and reloads changes live.
 |---|---|
 | Copy | `Ctrl+C` (with a selection) or `Ctrl+Shift+C` |
 | Paste | `Ctrl+V` or `Ctrl+Shift+V` |
+| Open herdr in a new window | `Ctrl+Shift+H` |
 | Increase font size | `Ctrl+Shift+=` |
 | Decrease font size | `Ctrl+Shift+-` |
 | Reset font size | `Ctrl+Shift+0` |
@@ -51,9 +52,10 @@ watches the file and reloads changes live.
 | Show debug overlay | `Ctrl+Shift+L` |
 | Fullscreen | `Alt+Enter` |
 
-`Ctrl+C` / `Ctrl+V` are added by this repo's config; the rest are WezTerm's
-Windows defaults. Note `Ctrl+C` still sends an interrupt when nothing is
-selected, so it does not shadow SIGINT.
+`Ctrl+C` / `Ctrl+V` / `Ctrl+Shift+H` are added by this repo's config; the rest
+are WezTerm's Windows defaults. Note `Ctrl+C` still sends an interrupt when
+nothing is selected, so it does not shadow SIGINT. `Ctrl+Shift+H` spawns
+`herdr` directly in the `WSL:Ubuntu` domain — see `docs/HERDR.md`.
 
 That's all you need to know about WezTerm keybinds. Everything else lives in tmux.
 

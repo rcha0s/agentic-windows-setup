@@ -149,6 +149,12 @@ if is_windows then
   -- no host/WSL split). herdr must be the spawned program itself, not
   -- wrapped in a shell -- it's a TUI multiplexer client that needs to own
   -- the pty WezTerm allocates.
+  --
+  -- `wezterm show-keys` displays this as bare "CTRL H", not "CTRL|SHIFT H"
+  -- -- WezTerm treats an uppercase key letter as already implying Shift, so
+  -- the physical chord still requires Shift held. Verified against WezTerm's
+  -- own defaults, e.g. `SUPER 1` vs `SHIFT|CTRL 1` both mapping to the same
+  -- ActivateTab(0).
   table.insert(config.keys, {
     key = "H",
     mods = "CTRL|SHIFT",

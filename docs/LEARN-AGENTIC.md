@@ -116,6 +116,21 @@ Inside, address it as "captain" and describe the work. It routes to the right pr
 
 **When to use:** you have >1 non-trivial task and want them running in parallel while you focus on one thing.
 
+### Claude Code hooks + doctrine layer
+
+Beyond the SessionStart hooks above, `files/claude-hooks/*.sh` (symlinked into
+`~/.claude/hooks/` by `install-wsl.sh`) add turn-lifecycle status (marks the
+tmux window/pane running → done → attention-needed) and two "auto-permissions"
+nudges that tell Claude to pre-authorize the narrow permission set a plan or
+prompt needs, before the first tool call — cutting down on mid-session
+permission dialogs. A third (`writing-style`) nudges Claude to load a
+writing-style skill before drafting a Google Doc / Confluence page.
+
+The auto-permissions and writing-style hooks only do anything once the
+matching skills are installed — those come from the private `claude-config`
+companion repo (`setup/claude-config.sh`), which also carries the personal
+`AGENTS.md`/`OPINIONS.md` doctrine layer. See `docs/CLAUDE-CONFIG.md`.
+
 ## Daily-driver workflow
 
 Here is what a typical Kun-style day looks like:
