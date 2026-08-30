@@ -174,6 +174,19 @@ install_bun() {
   run sh -c "curl -fsSL https://bun.sh/install | bash" || warn "  bun install failed; continuing"
 }
 
+install_herdr() {
+  # herdr: always-running terminal multiplexer purpose-built for hosting agent
+  # CLIs (Claude Code, etc.) -- per-pane working/blocked/idle status, reattach
+  # from anywhere. Runs inside WSL (the Linux build has no known limitations);
+  # herdr also ships a native-Windows beta, but this project deliberately
+  # doesn't use it -- see docs/HERDR.md for why. The suggested daily-driver
+  # multiplexer now; tmux stays available as an opt-in fallback
+  # (AUTO_ATTACH_TMUX=1, see files/zshrc.local.example).
+  command -v herdr >/dev/null 2>&1 && { log "  herdr already installed"; return; }
+  log "  installing herdr"
+  run sh -c "curl -fsSL https://herdr.dev/install.sh | sh" || warn "  herdr install failed; continuing"
+}
+
 install_tools() {
   [ "${SKIP_TOOLS:-0}" = "1" ] && { log "skipping release tools (SKIP_TOOLS=1)"; return; }
   log "installing release-based tools"
@@ -184,6 +197,7 @@ install_tools() {
   install_nvm_node
   install_rustup
   install_bun
+  install_herdr
 }
 
 # --- 3. Symlink configs (mirrors install-noix.sh backup_and_link) ----------
@@ -207,6 +221,7 @@ link_configs() {
   backup_and_link "$DOTFILES_DIR/files/.config/nvim"          "$HOME/.config/nvim"
   backup_and_link "$DOTFILES_DIR/files/.config/starship.toml" "$HOME/.config/starship.toml"
   backup_and_link "$DOTFILES_DIR/files/.tmux.conf"            "$HOME/.tmux.conf"
+  backup_and_link "$DOTFILES_DIR/files/.config/herdr/config.toml" "$HOME/.config/herdr/config.toml"
 
   # zshrc.local is a personal file bootstrapped from the public template on
   # first run. Never overwrite an existing one.

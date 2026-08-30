@@ -144,10 +144,13 @@ fi
 # ---- ~/.local/bin (no-mistakes, treehouse install here) ------------------
 export PATH="$HOME/.local/bin:$PATH"
 
-# ---- tmux auto-attach ----------------------------------------------------
-# Kun-style: every interactive shell lives inside tmux `main`.
-# Skip for VS Code integrated terminal and non-interactive shells.
-if [[ -o interactive ]] && [[ -z "$TMUX" ]] && [[ -z "$INSIDE_EMACS" ]] && [[ -z "$VSCODE_PID" ]] && command -v tmux >/dev/null 2>&1; then
+# ---- tmux auto-attach (opt-in) --------------------------------------------
+# herdr (see docs/HERDR.md) is the suggested default multiplexer now, so
+# interactive shells stay in plain zsh by default. Set AUTO_ATTACH_TMUX=1
+# to restore the old Kun-style "every interactive shell lives inside tmux
+# `main`" behavior. Skip for VS Code integrated terminal and non-interactive
+# shells either way.
+if [[ -o interactive ]] && [[ -z "$TMUX" ]] && [[ -z "$INSIDE_EMACS" ]] && [[ -z "$VSCODE_PID" ]] && [[ -n "$AUTO_ATTACH_TMUX" ]] && command -v tmux >/dev/null 2>&1; then
   # Deliberately NOT `exec`. `exec tmux` replaces the shell, so if tmux ever
   # fails to start — or the WSL VM is torn out from under it — the window just
   # disappears with no message, which is indistinguishable from the terminal
