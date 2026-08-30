@@ -16,8 +16,14 @@
 
 let
   # The repo lives on the Windows filesystem, visible in WSL under /mnt/c.
-  # Adjust if you cloned it elsewhere.
-  dotfilesDir = "/mnt/c/Users/rohan/Desktop/agentic-windows-setup";
+  # Adjust if you cloned it elsewhere. NOTE: if Windows' "Desktop" special
+  # folder is OneDrive-redirected (Settings > Backup > Manage Backup, or
+  # OneDrive's Known Folder Move), this path needs the OneDrive segment too
+  # -- `$env:USERPROFILE\Desktop` silently resolves under
+  # `$env:USERPROFILE\OneDrive\Desktop` in that case. Verify with
+  # `ls /mnt/c/Users/<you>/Desktop` vs `ls /mnt/c/Users/<you>/OneDrive/Desktop`
+  # from WSL if `home-manager switch` errors on a missing source path.
+  dotfilesDir = "/mnt/c/Users/rohan/OneDrive/Desktop/agentic-windows-setup";
 in
 {
   home.username = "risawe";
@@ -51,6 +57,11 @@ in
   home.sessionVariables = {
     EDITOR = "vim";
   };
+
+  # herdr and notify-windows are installed imperatively by setup/wsl.sh
+  # (curl scripts, not nixpkgs-packaged) into ~/.local/bin — this makes them
+  # reachable. Also where the agentic stack's two Go-tool binaries land.
+  home.sessionPath = [ "${config.home.homeDirectory}/.local/bin" ];
 
   programs.git = {
     enable = true;
@@ -119,10 +130,11 @@ in
     initContent = ''
       bindkey '^f' autosuggest-accept
 
-      # Auto-attach to tmux 'main' session on interactive shell start.
-      # tmux is the load-bearing session primitive in this setup — every shell
-      # lives inside a tmux session so layouts survive terminal restarts.
-      if [[ -o interactive ]] && [[ -z "$TMUX" ]] && [[ -z "$INSIDE_EMACS" ]] && [[ -z "$VSCODE_PID" ]] && command -v tmux >/dev/null 2>&1; then
+      # tmux auto-attach on interactive shell start (opt-in). herdr is the
+      # suggested default multiplexer now (docs/HERDR.md) — just run `herdr`.
+      # Set AUTO_ATTACH_TMUX=1 to restore the old Kun-style "every shell
+      # lives inside tmux `main`" behavior.
+      if [[ -o interactive ]] && [[ -z "$TMUX" ]] && [[ -z "$INSIDE_EMACS" ]] && [[ -z "$VSCODE_PID" ]] && [[ -n "$AUTO_ATTACH_TMUX" ]] && command -v tmux >/dev/null 2>&1; then
         exec tmux new-session -A -s main
       fi
     '';
@@ -151,5 +163,11 @@ in
   home.file = {
     ".config/nvim".source     = config.lib.file.mkOutOfStoreSymlink "${dotfilesDir}/files/.config/nvim";
     ".tmux.conf".source       = config.lib.file.mkOutOfStoreSymlink "${dotfilesDir}/files/.tmux.conf";
+    ".config/herdr".source    = config.lib.file.mkOutOfStoreSymlink "${dotfilesDir}/files/.config/herdr";
+    # Generic Claude Code turn-lifecycle + auto-permissions hooks (same
+    # files/claude-hooks/ the apt/nvm path symlinks individually). Merge
+    # files/claude-hooks/settings.example.json's hooks{} block into
+    # ~/.claude/settings.json by hand — never auto-merged.
+    ".claude/hooks".source    = config.lib.file.mkOutOfStoreSymlink "${dotfilesDir}/files/claude-hooks";
   };
 }

@@ -26,11 +26,13 @@ the Ubuntu login shell. On the very first launch WSL prompts you to create a UNI
 username + password — this setup assumes username **`risawe`** (matches
 `nix/home.nix`); use that unless you also edit the Nix config.
 
-The zsh login flow auto-attaches tmux `main`. Verify:
+**herdr** (`docs/HERDR.md`) is the suggested default multiplexer now — just run
+`herdr`, or press `Ctrl+Shift+H` in WezTerm to open it in a new window. tmux no
+longer auto-attaches by default; set `AUTO_ATTACH_TMUX=1` in `files/zshrc.local`
+to restore the old always-attach behavior, or attach manually:
 
 ```bash
-echo $TMUX          # non-empty → you're inside tmux
-tmux ls             # shows: main
+tmux new -A -s main
 ```
 
 ## 3. Login shell (set automatically)
@@ -127,6 +129,22 @@ The payoff of the tmux-centric design:
 1. In tmux, split a couple of panes (`C-a |`, `C-a -`) and start something.
 2. Detach (`C-a d`), close WezTerm, **reboot Windows**.
 3. Reopen WezTerm → tmux-continuum restores the prior session and layout.
+
+## 10. Claude Code hooks + doctrine layer
+
+`install-wsl.sh` symlinks the generic turn-lifecycle hooks
+(`files/claude-hooks/*.sh`) into `~/.claude/hooks/` and clones + links the
+personal `claude-config` doctrine layer via `setup/claude-config.sh` — but
+never touches your `~/.claude/settings.json`. Two manual steps to finish:
+
+1. Merge the `hooks` block from `files/claude-hooks/settings.example.json`
+   into your own `~/.claude/settings.json` (do not overwrite the whole file).
+2. `gh auth login` (step 5, above) also gates the `claude-config` clone — if
+   you ran `install-wsl.sh` before authenticating, re-run
+   `bash setup/claude-config.sh` afterward.
+
+Restart Claude Code (or `exec zsh` + reopen) to pick up the new hooks/doctrine.
+Full picture: `docs/CLAUDE-CONFIG.md`.
 
 ## Optional: komorebi tiling WM
 

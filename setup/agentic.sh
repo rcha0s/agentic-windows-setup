@@ -1,8 +1,8 @@
 #!/bin/bash
 #
-# agentic.sh — install Kun Chen's agentic tooling stack on top of the Nix base.
+# agentic.sh — install Kun Chen's agentic tooling stack inside WSL2 Ubuntu.
 #
-# Called at the end of setup/mac.sh. Safe to run standalone and re-run.
+# Called at the end of setup/install-wsl.sh. Safe to run standalone and re-run.
 # Every step is idempotent: presence checks before install.
 #
 # Installs:
@@ -12,7 +12,7 @@
 #
 # Prereqs (checked below): node >= 20, npm, gh, git, curl.
 #
-# Skip with:  SKIP_AGENTIC=1 bash setup/mac.sh
+# Skip with:  SKIP_AGENTIC=1 bash setup/install-wsl.sh
 # Dry-run:    DRY_RUN=1 bash setup/agentic.sh
 
 set -euo pipefail
@@ -41,11 +41,11 @@ require() {
 # --- Prereqs ---------------------------------------------------------------
 
 log "checking prerequisites"
-require node "run setup/mac.sh first so nvm + Node LTS is installed"
+require node "run setup/install-wsl.sh first so nvm + Node LTS is installed"
 require npm  "npm ships with node"
-require git  "should be provided by the Nix base"
-require gh   "install via 'brew install gh' or add to nix/user.nix"
-require curl "should be present on macOS"
+require git  "apt-get install -y git (setup/install-wsl.sh does this)"
+require gh   "apt-get install -y gh (setup/install-wsl.sh does this)"
+require curl "apt-get install -y curl (setup/install-wsl.sh does this)"
 
 node_major=$(node -v | sed 's/^v//; s/\..*//')
 if [ "$node_major" -lt 20 ]; then
@@ -69,6 +69,17 @@ install_npm_global() {
       || warn "npm install -g $pkg failed (not on public npm?) — skipping, continuing"
   fi
 }
+
+# --- Claude Code itself ----------------------------------------------------
+# The whole stack is driven by `claude`, but nothing else installs it. Use the
+# official native installer (node-independent, self-updating) into ~/.local/bin.
+if command -v claude >/dev/null 2>&1; then
+  log "claude already installed ($(claude --version 2>/dev/null | head -1))"
+else
+  log "installing Claude Code (native installer)"
+  run bash -c 'curl -fsSL https://claude.ai/install.sh | bash' \
+    || warn "claude install failed — install manually: curl -fsSL https://claude.ai/install.sh | bash"
+fi
 
 log "installing AXI CLIs (npm globals)"
 install_npm_global gh-axi

@@ -1,5 +1,10 @@
 # Learn tmux
 
+> **herdr** (`docs/HERDR.md`) is the suggested default multiplexer now — tmux
+> is an opt-in fallback (`AUTO_ATTACH_TMUX=1` restores the always-attach
+> behavior this doc otherwise describes). Everything below still applies
+> whenever you do use tmux, just not automatically on every shell anymore.
+
 tmux is the **load-bearing primitive** of Kun's workflow. Every shell you open lives inside a tmux session. Reason: sessions persist across terminal restarts, so your window layouts survive reboots and you can attach from any device.
 
 ## The mental model (3 layers)
@@ -51,7 +56,7 @@ Terminal doesn't scroll normally inside tmux. Enter **copy mode** instead:
 | Enter copy mode | `C-a [` |
 | Move cursor (vi keys) | `h/j/k/l`, `w`, `b`, `gg`, `G`, `/` for search |
 | Start selection | `v` |
-| Copy selection | `y` (yanks to system clipboard on macOS) |
+| Copy selection | `y` (yanks to the **Windows** clipboard via OSC 52 — `set -s set-clipboard on` in our config) |
 | Exit copy mode | `q` or `Esc` |
 
 Mouse also works (`set -g mouse on` in our config), so you can also just scroll and click-drag.

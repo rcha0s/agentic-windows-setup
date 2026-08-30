@@ -1,0 +1,49 @@
+{
+  "_comment": "Hook wiring for the turn-lifecycle + tmux status + auto-permissions pattern. Merge the 'hooks' block into your own ~/.claude/settings.json (which likely already has env vars, permissions, etc. that must not be clobbered). Do NOT copy this whole file over settings.json. Note: auto-permissions-from-plan/prompt and writing-style require the matching skills to be installed under ~/.claude/skills/ -- see setup/claude-config.sh and docs/CLAUDE-CONFIG.md.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "$HOME/.claude/hooks/turn-start.sh", "timeout": 2 }
+        ]
+      },
+      {
+        "hooks": [
+          { "type": "command", "command": "$HOME/.claude/hooks/auto-permissions-from-prompt.sh", "timeout": 5 }
+        ]
+      },
+      {
+        "hooks": [
+          { "type": "command", "command": "$HOME/.claude/hooks/writing-style.sh", "timeout": 5 }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "ExitPlanMode",
+        "hooks": [
+          { "type": "command", "command": "$HOME/.claude/hooks/auto-permissions-from-plan.sh", "timeout": 5 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "$HOME/.claude/hooks/turn-done-notify.sh", "timeout": 5 }
+        ]
+      },
+      {
+        "hooks": [
+          { "type": "command", "command": "$HOME/.claude/hooks/session-reflect.sh", "timeout": 3 }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          { "type": "command", "command": "$HOME/.claude/hooks/turn-attention.sh", "timeout": 5 }
+        ]
+      }
+    ]
+  }
+}

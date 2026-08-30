@@ -111,7 +111,7 @@ Delightful once you learn it, but you don't need to for basic use.
 
 ### Section 1: ported from `~/.bash_profile`
 
-Everything you had before: PATH extensions (Volta, Java, Go, homebrew, workbrew, LM Studio, jenv, pyenv), env vars (`JAVA_HOME`, `WORKON_HOME`, `NODE_EXTRA_CA_CERTS` for ZScaler), aliases, functions (`code`, `aws_login`, `claude` MCP-env wrapper).
+Everything you had before: PATH extensions (`~/.local/bin`, `~/.cargo/bin`, `~/.bun/bin`, nvm's node bin, plus Volta/jenv/pyenv if you use them), env vars (`JAVA_HOME`, `WORKON_HOME`, `NODE_EXTRA_CA_CERTS` for ZScaler), aliases, functions (`code`, `aws_login`, `claude` MCP-env wrapper).
 
 The `claude` function is the most important, it walks up from `$PWD` finding the nearest `.env` and sources it into a subshell before launching Claude Code. This is how MCP servers in `.mcp.json` get their tokens.
 
@@ -119,10 +119,12 @@ The `claude` function is the most important, it walks up from `$PWD` finding the
 
 - git aliases (`m`, `pull`, `push`, `amend`, `rebasem`, …)
 - agent shortcuts (`cc`, `gnfun`, `th`, `nm`)
-- zsh-autosuggestions + zsh-syntax-highlighting sourced from Homebrew paths
+- zsh-autosuggestions + zsh-syntax-highlighting sourced from Ubuntu's `/usr/share` (apt-installed by `setup/install-wsl.sh`)
 - `^f` (Ctrl-F) accepts the current autosuggestion
 - starship prompt init
-- tmux auto-attach on interactive shell start
+- tmux auto-attach on interactive shell start — **opt-in** now
+  (`AUTO_ATTACH_TMUX=1`); herdr is the suggested default multiplexer,
+  see `docs/HERDR.md`
 
 ## The three plugins worth installing
 
@@ -132,7 +134,7 @@ Just these three, no meta-framework:
 2. **[zsh-syntax-highlighting](https://github.com/zsh-users/zsh-syntax-highlighting)**, colors commands as you type: red if not found, green if it exists. Catches typos before you hit enter.
 3. **starship** (not strictly a zsh plugin), prompt renderer, config in `~/.config/starship.toml`.
 
-`brew install zsh-autosuggestions zsh-syntax-highlighting starship`, all three done.
+`setup/install-wsl.sh` handles all three: the two zsh plugins come from apt, starship from its official installer into `~/.local/bin`.
 
 Sourcing order matters: **syntax-highlighting must be sourced last** or it won't highlight commands entered before it loaded. Our config sources it last.
 

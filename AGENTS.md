@@ -59,9 +59,28 @@ non-elevated run should warn and hand the user the elevated command.
 `files/zshrc.local.example` are byte-for-byte the upstream files and should stay
 that way so improvements can be pulled from upstream cleanly. The Windows-specific
 divergence is isolated to `files/.config/wezterm/wezterm.lua` (adds the
-`WSL:Ubuntu` default domain), the PowerShell profile, komorebi configs, and the
-new provisioning scripts. Neovim's `clipboard = unnamedplus` is load-bearing: it
-relies on `win32yank.exe` (installed into WSL) to bridge to the Windows clipboard.
+`WSL:Ubuntu` default domain), `files/.config/herdr/config.toml` (same keys/theme
+as upstream, header comment rewritten — no mac/CMD-key references), the
+PowerShell profile, komorebi configs, and the new provisioning scripts. Neovim's
+`clipboard = unnamedplus` is load-bearing: it relies on `win32yank.exe` (installed
+into WSL) to bridge to the Windows clipboard.
+
+## herdr, tmux, and the Claude Code hooks/doctrine layer
+
+**herdr** (`docs/HERDR.md`) is the suggested default multiplexer, installed
+inside WSL2 (`install_herdr` in `setup/install-wsl.sh`) — not the native-Windows
+beta, which is still missing features tmux/herdr-in-WSL already has. tmux stays
+available as an opt-in fallback: interactive shells no longer auto-attach it by
+default, gated behind `AUTO_ATTACH_TMUX=1` in `files/zshrc.local.example`.
+
+**`files/claude-hooks/*.sh`** are generic, no-personal-data turn-lifecycle +
+auto-permissions hook scripts, symlinked into `~/.claude/hooks/` by
+`link_claude_hooks()`. Three of them (`auto-permissions-from-plan`,
+`auto-permissions-from-prompt`, `writing-style`) only do anything once the
+matching skills exist under `~/.claude/skills/` — those come from the private
+`claude-config` companion repo, wired via `setup/claude-config.sh` (doctrine +
+skills only, deliberately never the employer-specific settings/mcp templates —
+see `docs/CLAUDE-CONFIG.md`).
 
 ## CDP browser bridge
 

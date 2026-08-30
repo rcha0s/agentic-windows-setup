@@ -20,12 +20,13 @@
 # provisioned by bootstrap.ps1 + dsc/configuration.dsc.yaml — NOT here.
 #
 # Flags (env vars, mirroring install-noix.sh):
-#   DRY_RUN=1       preview commands without running them
-#   SKIP_APT=1      skip apt installs (assumes tools present)
-#   SKIP_TOOLS=1    skip the release-based tools (starship/lazygit/bun/rustup/win32yank)
-#   SKIP_AGENTIC=1  skip the agentic stack install
-#   SKIP_ZSHRC=1    don't touch ~/.zshrc
-#   SKIP_SHELL=1    don't change the login shell to zsh
+#   DRY_RUN=1             preview commands without running them
+#   SKIP_APT=1            skip apt installs (assumes tools present)
+#   SKIP_TOOLS=1          skip the release-based tools (starship/lazygit/bun/rustup/win32yank/herdr)
+#   SKIP_AGENTIC=1        skip the agentic stack install
+#   SKIP_CLAUDE_CONFIG=1  skip the personal doctrine layer (setup/claude-config.sh)
+#   SKIP_ZSHRC=1          don't touch ~/.zshrc
+#   SKIP_SHELL=1          don't change the login shell to zsh
 #
 # Usage (from the Windows host, via bootstrap.ps1) or manually inside WSL:
 #   cd /mnt/c/Users/<you>/Desktop/agentic-windows-setup
@@ -38,7 +39,7 @@ DRY_RUN="${DRY_RUN:-0}"
 LOCAL_BIN="$HOME/.local/bin"
 
 # Pinned release constants (named — no magic URLs inline).
-LAZYGIT_VERSION="0.44.2"
+LAZYGIT_VERSION="0.63.1"
 WIN32YANK_VERSION="v0.1.1"
 NVM_VERSION="v0.40.1"
 
@@ -94,7 +95,9 @@ install_starship() {
 install_lazygit() {
   command -v lazygit >/dev/null 2>&1 && { log "  lazygit already installed"; return; }
   log "  installing lazygit $LAZYGIT_VERSION"
-  local url="https://github.com/jesseduffield/lazygit/releases/download/v${LAZYGIT_VERSION}/lazygit_${LAZYGIT_VERSION}_Linux_x86_64.tar.gz"
+  # NOTE: the asset name is lowercase `linux_x86_64`. An earlier version of this
+  # script used `Linux_x86_64` (macOS-style capitalization), which 404s.
+  local url="https://github.com/jesseduffield/lazygit/releases/download/v${LAZYGIT_VERSION}/lazygit_${LAZYGIT_VERSION}_linux_x86_64.tar.gz"
   run mkdir -p "$LOCAL_BIN"
   run sh -c "curl -fsSL '$url' | tar -xz -C '$LOCAL_BIN' lazygit" \
     || warn "  lazygit install failed; continuing"
@@ -116,6 +119,68 @@ install_win32yank() {
     fi
     rm -rf "$tmp"
   fi
+}
+
+install_open_browser() {
+  # Bridges browser-based auth flows (claude login, gh auth login) to the
+  # Windows default browser. WSL has no browser of its own, so without this the
+  # auth URL is printed but never opens. $BROWSER is wired to this in
+  # files/zshrc.local.example. Parallel to macOS `open`.
+  local dst="$LOCAL_BIN/open-browser"
+  [ -x "$dst" ] && { log "  open-browser already installed"; return; }
+  log "  installing open-browser (Windows browser handoff for WSL)"
+  run mkdir -p "$LOCAL_BIN"
+  [ "$DRY_RUN" = "1" ] && return
+  cat > "$dst" <<'SHIM'
+#!/usr/bin/env bash
+# open-browser — open a URL in the Windows default browser from inside WSL.
+# Uses PowerShell Start-Process (explorer.exe returns non-zero even on success).
+set -u
+PS='/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe'
+url="${1:-}"
+[ -n "$url" ] || { echo "usage: open-browser <url>" >&2; exit 2; }
+[ -x "$PS" ] || { echo "open-browser: powershell.exe unreachable (is /mnt/c mounted?)" >&2; exit 1; }
+esc=${url//\'/\'\'}   # inert-ify single quotes for the PS single-quoted literal
+exec "$PS" -NoProfile -NonInteractive -Command "Start-Process '$esc'"
+SHIM
+  chmod +x "$dst"
+}
+
+install_notify_windows() {
+  # Bridges the claude-hooks turn-lifecycle notifications (upstream uses
+  # macOS `osascript`) to a Windows balloon notification from inside WSL.
+  # Uses System.Windows.Forms.NotifyIcon via PowerShell -- no extra module
+  # (BurntToast etc.) required. Parallel to install_open_browser.
+  local dst="$LOCAL_BIN/notify-windows"
+  [ -x "$dst" ] && { log "  notify-windows already installed"; return; }
+  log "  installing notify-windows (Windows balloon notifications for WSL)"
+  run mkdir -p "$LOCAL_BIN"
+  [ "$DRY_RUN" = "1" ] && return
+  cat > "$dst" <<'SHIM'
+#!/usr/bin/env bash
+# notify-windows <title> <message> — show a Windows balloon notification
+# from inside WSL. Fire-and-forget: backgrounded so hooks never block on it.
+set -u
+PS='/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe'
+title="${1:-Claude Code}"
+message="${2:-}"
+[ -x "$PS" ] || exit 0
+esc_title=${title//\'/\'\'}
+esc_message=${message//\'/\'\'}
+(
+  "$PS" -NoProfile -NonInteractive -WindowStyle Hidden -Command "
+    Add-Type -AssemblyName System.Windows.Forms
+    \$n = New-Object System.Windows.Forms.NotifyIcon
+    \$n.Icon = [System.Drawing.SystemIcons]::Information
+    \$n.Visible = \$true
+    \$n.ShowBalloonTip(4000, '$esc_title', '$esc_message', [System.Windows.Forms.ToolTipIcon]::Info)
+    Start-Sleep -Seconds 4
+    \$n.Dispose()
+  " >/dev/null 2>&1
+) &
+disown 2>/dev/null || true
+SHIM
+  chmod +x "$dst"
 }
 
 install_nvm_node() {
@@ -147,15 +212,31 @@ install_bun() {
   run sh -c "curl -fsSL https://bun.sh/install | bash" || warn "  bun install failed; continuing"
 }
 
+install_herdr() {
+  # herdr: always-running terminal multiplexer purpose-built for hosting agent
+  # CLIs (Claude Code, etc.) -- per-pane working/blocked/idle status, reattach
+  # from anywhere. Runs inside WSL (the Linux build has no known limitations);
+  # herdr also ships a native-Windows beta, but this project deliberately
+  # doesn't use it -- see docs/HERDR.md for why. The suggested daily-driver
+  # multiplexer now; tmux stays available as an opt-in fallback
+  # (AUTO_ATTACH_TMUX=1, see files/zshrc.local.example).
+  command -v herdr >/dev/null 2>&1 && { log "  herdr already installed"; return; }
+  log "  installing herdr"
+  run sh -c "curl -fsSL https://herdr.dev/install.sh | sh" || warn "  herdr install failed; continuing"
+}
+
 install_tools() {
   [ "${SKIP_TOOLS:-0}" = "1" ] && { log "skipping release tools (SKIP_TOOLS=1)"; return; }
   log "installing release-based tools"
   install_starship
   install_lazygit
   install_win32yank
+  install_open_browser
+  install_notify_windows
   install_nvm_node
   install_rustup
   install_bun
+  install_herdr
 }
 
 # --- 3. Symlink configs (mirrors install-noix.sh backup_and_link) ----------
@@ -179,6 +260,7 @@ link_configs() {
   backup_and_link "$DOTFILES_DIR/files/.config/nvim"          "$HOME/.config/nvim"
   backup_and_link "$DOTFILES_DIR/files/.config/starship.toml" "$HOME/.config/starship.toml"
   backup_and_link "$DOTFILES_DIR/files/.tmux.conf"            "$HOME/.tmux.conf"
+  backup_and_link "$DOTFILES_DIR/files/.config/herdr/config.toml" "$HOME/.config/herdr/config.toml"
 
   # zshrc.local is a personal file bootstrapped from the public template on
   # first run. Never overwrite an existing one.
@@ -187,6 +269,18 @@ link_configs() {
     run cp "$DOTFILES_DIR/files/zshrc.local.example" "$DOTFILES_DIR/files/zshrc.local"
   fi
   backup_and_link "$DOTFILES_DIR/files/zshrc.local" "$HOME/.zshrc.local"
+}
+
+link_claude_hooks() {
+  # Generic Claude Code turn-lifecycle + auto-permissions hooks. See
+  # files/claude-hooks/settings.example.json for the hooks{} block to merge
+  # into ~/.claude/settings.json (never auto-merged -- that file may already
+  # have your own env vars/permissions).
+  log "symlinking Claude Code hooks"
+  for h in tmux-mark turn-start turn-done-notify turn-attention session-reflect \
+           auto-permissions-from-plan auto-permissions-from-prompt writing-style; do
+    backup_and_link "$DOTFILES_DIR/files/claude-hooks/$h.sh" "$HOME/.claude/hooks/$h.sh"
+  done
 }
 
 # --- 4. Wire zshrc.local into ~/.zshrc -------------------------------------
@@ -247,14 +341,24 @@ run_agentic() {
     || warn "agentic.sh failed; re-run manually: bash $DOTFILES_DIR/setup/agentic.sh"
 }
 
+# --- 6. Personal Claude Code doctrine layer (claude-config) -----------------
+
+run_claude_config() {
+  log "running setup/claude-config.sh"
+  DRY_RUN="$DRY_RUN" run bash "$DOTFILES_DIR/setup/claude-config.sh" \
+    || warn "claude-config.sh failed; re-run manually: bash $DOTFILES_DIR/setup/claude-config.sh"
+}
+
 # --- main -------------------------------------------------------------------
 
 install_apt
 install_tools
 link_configs
+link_claude_hooks
 wire_zshrc
 set_login_shell
 run_agentic
+run_claude_config
 
 log "install-wsl complete."
 log ""
@@ -262,7 +366,15 @@ log "next steps:"
 log "  1. Restart WSL so the new login shell takes effect:"
 log "       from Windows PowerShell:  wsl --shutdown   (then reopen WezTerm)"
 log "       or in this shell:         exec zsh"
-log "  2. In tmux, press prefix (C-a) + I to install the tmux plugins on first run."
-log "  3. gh auth login (needed by gh-axi, no-mistakes, firstmate)."
-log "  (If the login shell did not change, run: sudo usermod -s \$(command -v zsh) \$USER)"
-log "  5. In each repo where you want pre-push validation: no-mistakes init"
+log "  2. Run 'herdr' (or Ctrl+Shift+H in WezTerm) -- the suggested default"
+log "       multiplexer now (docs/HERDR.md). tmux is opt-in: press prefix"
+log "       (C-a) + I to install its plugins if you use it, or set"
+log "       AUTO_ATTACH_TMUX=1 to restore always-attach."
+log "  3. gh auth login (needed by gh-axi, no-mistakes, firstmate, and the"
+log "       claude-config clone -- re-run 'bash setup/claude-config.sh'"
+log "       afterward if it skipped on this run)."
+log "  4. If the login shell did not change, run: sudo usermod -s \$(command -v zsh) \$USER"
+log "  5. Merge the hooks block from files/claude-hooks/settings.example.json"
+log "       into ~/.claude/settings.json (never auto-merged; do not overwrite"
+log "       the whole file)."
+log "  6. In each repo where you want pre-push validation: no-mistakes init"
