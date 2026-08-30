@@ -51,7 +51,7 @@ Terminal doesn't scroll normally inside tmux. Enter **copy mode** instead:
 | Enter copy mode | `C-a [` |
 | Move cursor (vi keys) | `h/j/k/l`, `w`, `b`, `gg`, `G`, `/` for search |
 | Start selection | `v` |
-| Copy selection | `y` (yanks to system clipboard on macOS) |
+| Copy selection | `y` (yanks to the **Windows** clipboard via OSC 52 — `set -s set-clipboard on` in our config) |
 | Exit copy mode | `q` or `Esc` |
 
 Mouse also works (`set -g mouse on` in our config), so you can also just scroll and click-drag.
