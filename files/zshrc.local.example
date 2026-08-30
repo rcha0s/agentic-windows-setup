@@ -3,7 +3,7 @@
 # Usage on a fresh machine:
 #   cp files/zshrc.local.example files/zshrc.local
 #   # edit files/zshrc.local — add your PATHs, env vars, aliases, functions
-#   # setup/install-noix.sh symlinks files/zshrc.local → ~/.zshrc.local
+#   # setup/install-wsl.sh symlinks files/zshrc.local → ~/.zshrc.local
 #
 # The real ~/.zshrc.local is git-ignored so per-machine personal config
 # (JAVA_HOME paths, cert paths, work AWS profile names, etc.) never leaks
@@ -14,8 +14,8 @@
 # ============================================================================
 
 # ---- Base PATH ------------------------------------------------------------
-# Add anything you install to a non-standard location. Homebrew adds itself
-# via `brew shellenv` below.
+# Add anything you install to a non-standard location. On WSL that is
+# usually ~/.local/bin, ~/.cargo/bin, ~/.bun/bin and the nvm node bin.
 # export PATH="$HOME/.volta/bin:$PATH"                # Volta (if used)
 # export PATH="$HOME/.jenv/bin:$HOME/.jenv/shims:$PATH"  # jenv (if used)
 
@@ -34,19 +34,25 @@ setopt SHARE_HISTORY
 # --remote-debugging-port=9222. See docs/CDP-BROWSER.md.
 export CHROME_DEVTOOLS_AXI_BROWSER_URL="http://localhost:9222"
 
+# Browser handoff for interactive auth. WSL has no browser of its own, so
+# CLIs that authenticate through the web (`claude` login, `gh auth login`)
+# print a URL that never opens. $BROWSER points at a shim that hands the URL
+# to the Windows default browser via PowerShell Start-Process.
+# Create it at ~/.local/bin/open-browser (see docs/PRIMER-WSL.md); the guard
+# below leaves BROWSER unset if the shim isn't present.
+[ -x "$HOME/.local/bin/open-browser" ] && export BROWSER="$HOME/.local/bin/open-browser"
+
 # Enterprise/proxy CA cert (if your org uses one — e.g., ZScaler):
 # export NODE_EXTRA_CA_CERTS="$HOME/Downloads/YourOrgRootCA.pem"
 
 # Language toolchains:
-# export JAVA_HOME=$(/usr/libexec/java_home 2>/dev/null)
+# export JAVA_HOME=/usr/lib/jvm/default-java
 # export GOPATH="$HOME/go"
-# export GOROOT="$(brew --prefix golang 2>/dev/null)/libexec"
+# export GOROOT=/usr/local/go
 # export WORKON_HOME="$HOME/.virtualenvs"
 
-# ---- Homebrew shellenv ----------------------------------------------------
-[ -x /opt/homebrew/bin/brew ] && eval "$(/opt/homebrew/bin/brew shellenv)"
-# Uncomment if your org uses Workbrew:
-# [ -x /opt/workbrew/bin/brew ] && eval "$(/opt/workbrew/bin/brew shellenv)"
+# (No Homebrew section: this is the WSL2/Ubuntu workspace. Packages come from
+# apt + nvm + cargo/bun, wired up by setup/install-wsl.sh.)
 
 # ---- Version managers (uncomment what you use) ----------------------------
 # pyenv
@@ -62,7 +68,7 @@ export CHROME_DEVTOOLS_AXI_BROWSER_URL="http://localhost:9222"
 # [ -f "$HOME/.local/bin/env" ] && . "$HOME/.local/bin/env"
 
 # ---- Your aliases here ---------------------------------------------------
-# alias ls='ls -aFhlG'
+# alias ls='ls -aFhl --color=auto'
 # alias ll='ls -al'
 # alias c='clear'
 # alias gs='git status'
@@ -71,7 +77,7 @@ export CHROME_DEVTOOLS_AXI_BROWSER_URL="http://localhost:9222"
 # ---- Your functions here -------------------------------------------------
 
 # Example: open VS Code from CLI, preserving cwd
-# code () { VSCODE_CWD="$PWD" open -n -b "com.microsoft.VSCode" --args "$@"; }
+# code () { command code "$@"; }   # VS Code CLI (Windows install, on PATH via WSL interop)
 
 # Example: Claude Code wrapper that auto-sources nearest .env — so MCP
 # servers in .mcp.json resolving ${VAR} get their tokens.
@@ -117,15 +123,18 @@ alias nm="no-mistakes"
 # ---- key bindings --------------------------------------------------------
 bindkey '^f' autosuggest-accept 2>/dev/null || true
 
-# ---- zsh plugins (Homebrew) ----------------------------------------------
-# Install once: brew install zsh-autosuggestions zsh-syntax-highlighting
-if [ -f /opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh ]; then
-  source /opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh
-fi
+# ---- zsh plugins ----------------------------------------------------------
+# Installed by setup/install-wsl.sh via apt; Ubuntu ships them under /usr/share.
+# The upstream macOS config sourced these from /opt/homebrew/share, which never
+# exists on WSL — so both plugins silently never loaded.
+for _zp in /usr/share/zsh-autosuggestions /usr/share/zsh/plugins/zsh-autosuggestions; do
+  [ -f "$_zp/zsh-autosuggestions.zsh" ] && source "$_zp/zsh-autosuggestions.zsh" && break
+done
 # syntax-highlighting MUST be sourced last
-if [ -f /opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]; then
-  source /opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
-fi
+for _zp in /usr/share/zsh-syntax-highlighting /usr/share/zsh/plugins/zsh-syntax-highlighting; do
+  [ -f "$_zp/zsh-syntax-highlighting.zsh" ] && source "$_zp/zsh-syntax-highlighting.zsh" && break
+done
+unset _zp
 
 # ---- starship prompt -----------------------------------------------------
 if command -v starship >/dev/null 2>&1; then
@@ -139,5 +148,10 @@ export PATH="$HOME/.local/bin:$PATH"
 # Kun-style: every interactive shell lives inside tmux `main`.
 # Skip for VS Code integrated terminal and non-interactive shells.
 if [[ -o interactive ]] && [[ -z "$TMUX" ]] && [[ -z "$INSIDE_EMACS" ]] && [[ -z "$VSCODE_PID" ]] && command -v tmux >/dev/null 2>&1; then
-  exec tmux new-session -A -s main
+  # Deliberately NOT `exec`. `exec tmux` replaces the shell, so if tmux ever
+  # fails to start — or the WSL VM is torn out from under it — the window just
+  # disappears with no message, which is indistinguishable from the terminal
+  # crashing. Without exec you land back at a zsh prompt that says why.
+  tmux new-session -A -s main; rc=$?
+  [[ $rc -ne 0 ]] && print -P "%F{red}tmux exited rc=$rc — staying in zsh so you can see why%f"
 fi

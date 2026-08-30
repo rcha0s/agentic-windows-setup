@@ -38,7 +38,7 @@ DRY_RUN="${DRY_RUN:-0}"
 LOCAL_BIN="$HOME/.local/bin"
 
 # Pinned release constants (named — no magic URLs inline).
-LAZYGIT_VERSION="0.44.2"
+LAZYGIT_VERSION="0.63.1"
 WIN32YANK_VERSION="v0.1.1"
 NVM_VERSION="v0.40.1"
 
@@ -94,7 +94,9 @@ install_starship() {
 install_lazygit() {
   command -v lazygit >/dev/null 2>&1 && { log "  lazygit already installed"; return; }
   log "  installing lazygit $LAZYGIT_VERSION"
-  local url="https://github.com/jesseduffield/lazygit/releases/download/v${LAZYGIT_VERSION}/lazygit_${LAZYGIT_VERSION}_Linux_x86_64.tar.gz"
+  # NOTE: the asset name is lowercase `linux_x86_64`. An earlier version of this
+  # script used `Linux_x86_64` (macOS-style capitalization), which 404s.
+  local url="https://github.com/jesseduffield/lazygit/releases/download/v${LAZYGIT_VERSION}/lazygit_${LAZYGIT_VERSION}_linux_x86_64.tar.gz"
   run mkdir -p "$LOCAL_BIN"
   run sh -c "curl -fsSL '$url' | tar -xz -C '$LOCAL_BIN' lazygit" \
     || warn "  lazygit install failed; continuing"
@@ -116,6 +118,31 @@ install_win32yank() {
     fi
     rm -rf "$tmp"
   fi
+}
+
+install_open_browser() {
+  # Bridges browser-based auth flows (claude login, gh auth login) to the
+  # Windows default browser. WSL has no browser of its own, so without this the
+  # auth URL is printed but never opens. $BROWSER is wired to this in
+  # files/zshrc.local.example. Parallel to macOS `open`.
+  local dst="$LOCAL_BIN/open-browser"
+  [ -x "$dst" ] && { log "  open-browser already installed"; return; }
+  log "  installing open-browser (Windows browser handoff for WSL)"
+  run mkdir -p "$LOCAL_BIN"
+  [ "$DRY_RUN" = "1" ] && return
+  cat > "$dst" <<'SHIM'
+#!/usr/bin/env bash
+# open-browser — open a URL in the Windows default browser from inside WSL.
+# Uses PowerShell Start-Process (explorer.exe returns non-zero even on success).
+set -u
+PS='/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe'
+url="${1:-}"
+[ -n "$url" ] || { echo "usage: open-browser <url>" >&2; exit 2; }
+[ -x "$PS" ] || { echo "open-browser: powershell.exe unreachable (is /mnt/c mounted?)" >&2; exit 1; }
+esc=${url//\'/\'\'}   # inert-ify single quotes for the PS single-quoted literal
+exec "$PS" -NoProfile -NonInteractive -Command "Start-Process '$esc'"
+SHIM
+  chmod +x "$dst"
 }
 
 install_nvm_node() {
@@ -153,6 +180,7 @@ install_tools() {
   install_starship
   install_lazygit
   install_win32yank
+  install_open_browser
   install_nvm_node
   install_rustup
   install_bun
