@@ -20,12 +20,13 @@
 # provisioned by bootstrap.ps1 + dsc/configuration.dsc.yaml — NOT here.
 #
 # Flags (env vars, mirroring install-noix.sh):
-#   DRY_RUN=1       preview commands without running them
-#   SKIP_APT=1      skip apt installs (assumes tools present)
-#   SKIP_TOOLS=1    skip the release-based tools (starship/lazygit/bun/rustup/win32yank)
-#   SKIP_AGENTIC=1  skip the agentic stack install
-#   SKIP_ZSHRC=1    don't touch ~/.zshrc
-#   SKIP_SHELL=1    don't change the login shell to zsh
+#   DRY_RUN=1             preview commands without running them
+#   SKIP_APT=1            skip apt installs (assumes tools present)
+#   SKIP_TOOLS=1          skip the release-based tools (starship/lazygit/bun/rustup/win32yank/herdr)
+#   SKIP_AGENTIC=1        skip the agentic stack install
+#   SKIP_CLAUDE_CONFIG=1  skip the personal doctrine layer (setup/claude-config.sh)
+#   SKIP_ZSHRC=1          don't touch ~/.zshrc
+#   SKIP_SHELL=1          don't change the login shell to zsh
 #
 # Usage (from the Windows host, via bootstrap.ps1) or manually inside WSL:
 #   cd /mnt/c/Users/<you>/Desktop/agentic-windows-setup
@@ -340,6 +341,14 @@ run_agentic() {
     || warn "agentic.sh failed; re-run manually: bash $DOTFILES_DIR/setup/agentic.sh"
 }
 
+# --- 6. Personal Claude Code doctrine layer (claude-config) -----------------
+
+run_claude_config() {
+  log "running setup/claude-config.sh"
+  DRY_RUN="$DRY_RUN" run bash "$DOTFILES_DIR/setup/claude-config.sh" \
+    || warn "claude-config.sh failed; re-run manually: bash $DOTFILES_DIR/setup/claude-config.sh"
+}
+
 # --- main -------------------------------------------------------------------
 
 install_apt
@@ -349,6 +358,7 @@ link_claude_hooks
 wire_zshrc
 set_login_shell
 run_agentic
+run_claude_config
 
 log "install-wsl complete."
 log ""
