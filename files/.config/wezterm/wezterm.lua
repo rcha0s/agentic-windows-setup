@@ -53,6 +53,36 @@ wezterm.on("update-right-status", function(window)
   window:set_right_status("")
 end)
 
+-- Clipboard: give Windows the macOS copy/paste ergonomics.
+--
+-- WezTerm's default bindings are platform-specific. On macOS CMD+C / CMD+V
+-- just work, but on Windows the ONLY paste binding is CTRL+SHIFT+V. Pressing
+-- CTRL+V there is not "paste" at all — it sends 0x16 to the application, which
+-- readline interprets as quoted-insert, so the paste silently does nothing.
+-- That breaks every browser-based auth flow (`claude` login, `gh auth login`)
+-- where you must paste a code back into the terminal.
+--
+-- CTRL+V therefore pastes outright. CTRL+C stays context-sensitive: it copies
+-- only when a selection exists and otherwise sends a real CTRL+C, so it still
+-- interrupts a running process. CTRL+SHIFT+C/V keep working (WezTerm merges
+-- these entries with its defaults rather than replacing them).
+config.keys = {
+  { key = "v", mods = "CTRL", action = wezterm.action.PasteFrom("Clipboard") },
+  {
+    key = "c",
+    mods = "CTRL",
+    action = wezterm.action_callback(function(window, pane)
+      local selection = window:get_selection_text_for_pane(pane)
+      if selection and selection ~= "" then
+        window:perform_action(wezterm.action.CopyTo("Clipboard"), pane)
+        window:perform_action(wezterm.action.ClearSelection, pane)
+      else
+        window:perform_action(wezterm.action.SendKey({ key = "c", mods = "CTRL" }), pane)
+      end
+    end),
+  },
+}
+
 if is_windows then
   -- WezTerm runs on the Windows host but the workspace lives in WSL2 Ubuntu.
   -- Drop every new window straight into the Ubuntu login shell, which
