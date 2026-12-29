@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Parse only: AGENTS.md forbids running bootstrap.ps1 or setup/*.sh on a CI host.
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: sudo apt-get update && sudo apt-get install -y luajit
+      - run: bun tests/check-syntax.ts
+
+  powershell:
+    # Windows PowerShell 5.1 is the version the README tells people to use.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse every .ps1 file
+        shell: powershell
+        run: |
+          $failed = $false
+          $files = @(git ls-files '*.ps1')
+          if ($files.Count -eq 0) { throw 'no .ps1 files found' }
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            $path = (Resolve-Path $file).Path
+            [void][System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors)
+            if ($errors.Count -gt 0) {
+              $failed = $true
+              Write-Host "FAIL $file"
+              $errors | ForEach-Object { Write-Host "  line $($_.Extent.StartLineNumber): $($_.Message)" }
+            } else {
+              Write-Host "ok   $file"
+            }
+          }
+          if ($failed) { exit 1 }
